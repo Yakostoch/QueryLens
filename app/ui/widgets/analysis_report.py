@@ -336,6 +336,23 @@ def text_label(text, *, rich=False, code=False):
     return label
 
 
+def brief_label(text, name=None):
+    """Небольшая строка сводки без кнопок и скрытого содержимого."""
+    label = QtWidgets.QLabel(text)
+    label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+    label.setWordWrap(True)
+    label.setTextInteractionFlags(
+        QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        | QtCore.Qt.TextInteractionFlag.TextSelectableByKeyboard
+    )
+    label.setSizePolicy(
+        QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred
+    )
+    if name:
+        label.setObjectName(name)
+    return label
+
+
 def readable_text(text):
     """Сохраняет все строки отчёта, отделяя заголовки проверок и их доказательства."""
     parts = []
@@ -691,42 +708,101 @@ class AnalysisReportView(QtWidgets.QScrollArea):
         measured = runtime.get("status") == "measured"
         if not measured:
             self.warning(EXPLAIN_WARNING)
-        timing = self.section("Время выполнения и анализа")
-        metrics = {
-            "execution_time_ms": runtime.get("execution_time_ms") if measured else None,
-            "planning_time_ms": runtime.get("planning_time_ms") if measured else None,
-        }
+        panel = QtWidgets.QFrame()
+        panel.setObjectName("briefPanel")
+        content = QtWidgets.QVBoxLayout(panel)
+        content.setContentsMargins(8, 6, 8, 6)
+        content.setSpacing(4)
+        self.layout.addWidget(panel)
+
+        def elapsed(value):
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                return "нет данных"
+            if not math.isfinite(value) or value < 0:
+                return "нет данных"
+            if 0 < value < 0.001:
+                return "менее 0,001 мс"
+            return f"{value:,.3f}".rstrip("0").rstrip(".").replace(",", " ") + " мс"
+
+        timings = (
+            [
+                "SQL: " + elapsed(runtime.get("execution_time_ms")),
+                "Планирование: " + elapsed(runtime.get("planning_time_ms")),
+            ]
+            if measured
+            else []
+        )
         try:
             duration = (
                 datetime.fromisoformat(payload["finished_at"])
                 - datetime.fromisoformat(payload["started_at"])
             ).total_seconds() * 1000
             if math.isfinite(duration) and duration >= 0:
-                metrics["analysis_duration_ms"] = duration
+                timings.append("Анализ: " + elapsed(duration))
         except (KeyError, ValueError, TypeError):
             pass
-        add_metrics(timing, metrics)
-        problems = self.section("Найденные проблемы")
+        if timings:
+            content.addWidget(brief_label("  ·  ".join(timings), "briefMetrics"))
+
         findings = presentation.get("all_findings", presentation["findings"])
+        count = len(findings)
+        problems = QtWidgets.QFrame()
+        problems.setObjectName("briefProblems")
+        problem_layout = QtWidgets.QVBoxLayout(problems)
+        problem_layout.setContentsMargins(8, 7, 8, 7)
+        problem_layout.setSpacing(4)
+        problem_layout.addWidget(
+            brief_label(
+                "Антипаттерны и проверки" + (f" · {count}" if count else ""), "briefHeading"
+            )
+        )
         if not findings:
-            problems.add_text(
-                "По доступным данным конкретных проблем не выявлено. Это не гарантирует оптимальности запроса."
+            problem_layout.addWidget(
+                brief_label(
+                    "По доступным данным конкретных проблем не выявлено. Это не гарантирует оптимальности запроса."
+                )
             )
         for item in findings:
-            child = ReportSection(f"{item['label']} · {item['title']}")
+            row = ReportSection(f"{item['title']} · {item['label']}", expanded=False)
+            row.setObjectName("briefFinding")
             if "недостаточно данных" in item["label"].casefold():
-                child.setProperty("tone", "insufficient")
-            child.add_text(item["why"])
+                row.setProperty("tone", "insufficient")
+            row.layout().setContentsMargins(4, 3, 4, 3)
+            row.layout().setSpacing(4)
+            row.header.setContentsMargins(2, 1, 2, 1)
+            row.content.setSpacing(4)
             if item.get("location"):
-                child.add_text("Где: " + item["location"])
-            child.add_advice("Что проверить", item["action"])
-            problems.content.addWidget(child)
-        causes = self.section("Причины замедления")
-        causes.add_text(
-            "Причинная связь с замедлением пока не подтверждена. Найденные конструкции и измеренные факты требуют сопоставления с планом и временем."
+                row.content.addWidget(brief_label("Где: " + item["location"], "briefLocation"))
+            row.content.addWidget(brief_label(item["why"]))
+            advice = QtWidgets.QFrame()
+            advice.setObjectName("briefAdvice")
+            advice_layout = QtWidgets.QVBoxLayout(advice)
+            advice_layout.setContentsMargins(8, 5, 8, 5)
+            advice_layout.setSpacing(2)
+            advice_layout.addWidget(brief_label("Что проверить", "briefAdviceTitle"))
+            advice_layout.addWidget(brief_label(item["action"]))
+            row.content.addWidget(advice)
+            problem_layout.addWidget(row)
+        content.addWidget(problems)
+
+        cause = QtWidgets.QFrame()
+        cause.setObjectName("briefCause")
+        cause_layout = QtWidgets.QVBoxLayout(cause)
+        cause_layout.setContentsMargins(8, 7, 8, 7)
+        cause_layout.setSpacing(5)
+        cause_layout.addWidget(brief_label("Причина замедления", "briefHeading"))
+        cause_layout.addWidget(
+            brief_label(
+                "Причинная связь с замедлением пока не подтверждена."
+                if measured
+                else "Время SQL не измерялось; причина не установлена."
+            )
         )
-        for fact in payload.get("diagnostic_tree", {}).get("measured_observations", []):
-            causes.add_text("Измеренный факт: " + fact["label"])
+        facts = payload.get("diagnostic_tree", {}).get("measured_observations") or []
+        for fact in facts:
+            if isinstance(fact, dict) and fact.get("label"):
+                cause_layout.addWidget(brief_label("Измерено: " + fact["label"], "briefFact"))
+        self.layout.addWidget(cause)
 
     def show_details(self, presentation, payload):
         self.clear()
@@ -783,13 +859,14 @@ class AnalysisReportView(QtWidgets.QScrollArea):
             for line in parts.get("Конструкции для проверки", "").splitlines()
             if line.startswith("Связи источников")
         ]
-        if not constructs.content.count():
-            constructs.add_text("Конструкции для проверки не найдены.")
         if context_lines:
             constructs.add_text("\n".join(context_lines))
         for title in ("Проверка по плану", "Проверка объёма и лишней работы"):
             self.section(title).add_checks(parts.get(title, "Для этой проверки данных нет."))
-        checks = self.section("Проверки конструкций SQL")
+
+        # Проверки конструкций SQL являются подразделами общего блока
+        # «Конструкции для проверки», чтобы все SQL-проверки были собраны
+        # в одном месте подробного отчёта.
         for title in ("LIKE/ILIKE", "N+1"):
             results = [
                 line
@@ -799,11 +876,13 @@ class AnalysisReportView(QtWidgets.QScrollArea):
             if results:
                 child = ReportSection(title, expanded=False)
                 child.add_text("\n".join(results))
-                checks.content.addWidget(child)
+                constructs.content.addWidget(child)
         for title in ("OR и NOT IN", "DISTINCT, сортировки, HAVING, CTE, окна и JOIN"):
             child = ReportSection(title, expanded=False)
             child.add_checks(parts.get(title, "Конструкций для этой проверки не найдено."))
-            checks.content.addWidget(child)
+            constructs.content.addWidget(child)
+        if not constructs.content.count():
+            constructs.add_text("Конструкции для проверки не найдены.")
         context = self.section("Собранный контекст", expanded=False)
         context.add_text(parts.get("Собранный контекст", "Контекст недоступен."))
         # Сохранённые старые отчёты могут содержать дополнительные разделы.

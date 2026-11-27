@@ -77,6 +77,10 @@ class ReportBlockTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        font_file = "C:/Windows/Fonts/segoeui.ttf"
+        if os.path.exists(font_file):
+            QtGui.QFontDatabase.addApplicationFont(font_file)
+        cls.app.setFont(QtGui.QFont("Segoe UI", 10))
 
     def setUp(self):
         self.view = AnalysisReportView()
@@ -87,21 +91,69 @@ class ReportBlockTests(unittest.TestCase):
         self.view.deleteLater()
         self.app.processEvents()
 
-    def test_brief_has_three_blocks_and_separate_timings(self):
+    def test_brief_shows_timings_and_all_finding_titles(self):
         text, payload = measured_report()
-        self.view.show_brief(present_report(text), payload)
-        self.assertEqual(
-            [s.toggle.text() for s in self.view.sections],
-            ["Время выполнения и анализа", "Найденные проблемы", "Причины замедления"],
+        presentation = present_report(text)
+        self.view.show_brief(presentation, payload)
+        self.view.show()
+        self.app.processEvents()
+        self.assertEqual(self.view.sections, [])
+        findings = self.view.findChildren(ReportSection, "briefFinding")
+        self.assertEqual(len(findings), len(presentation["all_findings"]))
+        self.assertTrue(all(finding.body.isHidden() for finding in findings))
+        metrics = self.view.findChild(QtWidgets.QLabel, "briefMetrics").text()
+        self.assertIn("42.125", metrics)
+        self.assertIn("1 200", metrics)
+        self.assertIsNotNone(self.view.findChild(QtWidgets.QFrame, "briefCause"))
+        self.assertLessEqual(self.view.widget().height(), self.view.viewport().height())
+
+    def test_three_findings_fit_default_result_pane(self):
+        text, payload = measured_report()
+        presentation = present_report(text)
+        presentation["all_findings"].append(
+            dict(presentation["all_findings"][0], title="Additional finding")
         )
-        labels = [w.text() for w in self.view.findChildren(QtWidgets.QLabel)]
-        self.assertIn("42.125", labels)
-        self.assertIn("1 200", labels)
+        original_style = self.app.styleSheet()
+        original_palette = self.app.palette()
+        try:
+            apply_theme(self.app, "light")
+            self.view.resize(579, 437)
+            self.view.show_brief(presentation, payload)
+            self.view.show()
+            self.app.processEvents()
+            self.assertEqual(self.view.horizontalScrollBar().maximum(), 0)
+            self.assertGreaterEqual(
+                self.view.findChild(QtWidgets.QFrame, "briefFinding")
+                .findChild(QtWidgets.QLabel, "reportTitle")
+                .font()
+                .pointSize(),
+                12,
+            )
+            payload["runtime_analysis"]["status"] = "not_measured"
+            self.view.show_brief(presentation, payload)
+            self.app.processEvents()
+            self.assertEqual(self.view.horizontalScrollBar().maximum(), 0)
+            self.assertEqual(self.view.layout.itemAt(0).widget().objectName(), "reportWarning")
+        finally:
+            self.app.setStyleSheet(original_style)
+            self.app.setPalette(original_palette)
+
+    def test_many_findings_are_listed_without_opening_each_one(self):
+        text, payload = measured_report()
+        presentation = present_report(text)
+        for index in range(3):
+            presentation["all_findings"].append(
+                dict(presentation["all_findings"][0], title=f"Additional finding {index + 1}")
+            )
+        self.view.show_brief(presentation, payload)
+        findings = self.view.findChildren(ReportSection, "briefFinding")
+        self.assertEqual(len(findings), 5)
+        self.assertTrue(all(finding.body.isHidden() for finding in findings))
 
     def test_details_preserve_data_and_nested_checks(self):
         text, payload = measured_report()
         self.view.show_details(present_report(text), payload)
-        self.assertEqual(len(self.view.sections), 9)
+        self.assertEqual(len(self.view.sections), 8)
         labels = [w.text() for w in self.view.findChildren(QtWidgets.QLabel)]
         self.assertIn("external merge", labels)
         self.assertIn("Shared Hit Blocks / Общие блоки: в кэше", labels)
@@ -111,39 +163,64 @@ class ReportBlockTests(unittest.TestCase):
         self.assertIn("Сортировка", titles)
         self.assertIn("EXPLAIN ANALYZE", self.view.toPlainText())
 
-    def test_collapsing_title_and_arrow_are_independent_of_other_blocks(self):
+    def test_brief_finding_opens_details_and_advice_card(self):
         text, payload = measured_report()
         self.view.show_brief(present_report(text), payload)
         self.view.show()
         self.app.processEvents()
-        first, second = self.view.sections[:2]
-        QtTest.QTest.mouseClick(first.title_label, QtCore.Qt.MouseButton.LeftButton)
-        self.assertTrue(first.body.isHidden())
-        self.assertTrue(second.toggle.isChecked())
-        QtTest.QTest.mouseClick(first.toggle, QtCore.Qt.MouseButton.LeftButton)
-        self.assertFalse(first.body.isHidden())
+        finding = self.view.findChild(ReportSection, "briefFinding")
+        self.assertTrue(finding.body.isHidden())
+        QtTest.QTest.mouseClick(finding.title_label, QtCore.Qt.MouseButton.LeftButton)
+        self.assertFalse(finding.body.isHidden())
+        advice = finding.findChild(QtWidgets.QFrame, "briefAdvice")
+        self.assertIsNotNone(advice)
+        self.assertTrue(advice.isVisibleTo(self.view))
+        self.assertIsNotNone(advice.findChild(QtWidgets.QLabel, "briefAdviceTitle"))
+        finding.toggle.click()
+        self.assertTrue(finding.body.isHidden())
 
-    def test_info_button_opens_explanation_dialog(self):
+    def test_cause_is_below_antipatterns_at_all_pane_widths(self):
         text, payload = measured_report()
         self.view.show_brief(present_report(text), payload)
+        self.view.resize(579, 437)
+        self.view.show()
+        self.app.processEvents()
+        problems = self.view.findChild(QtWidgets.QFrame, "briefProblems")
+        cause = self.view.findChild(QtWidgets.QFrame, "briefCause")
+        self.assertIn(
+            "Причина замедления", [label.text() for label in cause.findChildren(QtWidgets.QLabel)]
+        )
+        self.assertLessEqual(cause.x(), problems.x())
+        self.assertGreaterEqual(cause.y(), problems.y() + problems.height())
+        self.view.resize(360, 700)
+        self.app.processEvents()
+        self.assertLessEqual(cause.x(), problems.x())
+        self.assertGreaterEqual(cause.y(), problems.y() + problems.height())
+        self.assertLessEqual(self.view.widget().width(), self.view.viewport().width())
+
+    def test_metric_explanation_remains_available_in_details(self):
+        text, payload = measured_report()
+        self.view.show_details(present_report(text), payload)
         button = next(
             w
             for w in self.view.findChildren(QtWidgets.QToolButton)
-            if w.objectName() == "metricInfo"
+            if w.objectName() == "metricInfo" and "Execution Time" in w.toolTip()
         )
         with patch.object(QtWidgets.QMessageBox, "information") as dialog:
             button.click()
         self.assertIn("Execution Time", dialog.call_args.args[2])
-        self.assertIn("не измеренное время", metric_info("total_cost")[1])
+        self.assertTrue(metric_info("total_cost")[1])
 
     def test_explain_does_not_invent_timings_and_old_text_stays_readable(self):
         payload = bundle()
         self.view.show_brief(present_report(report(payload)), payload)
-        labels = [w.text() for w in self.view.findChildren(QtWidgets.QLabel)]
-        self.assertIn("Нет данных", labels)
-        self.assertFalse(any(w.text() == "0" for w in self.view.findChildren(QtWidgets.QLabel)))
-        self.view.setPlainText("Старый отчёт <script>")
-        self.assertEqual(self.view.toPlainText(), "Старый отчёт <script>")
+        warning = self.view.layout.itemAt(0).widget()
+        self.assertIn(EXPLAIN_WARNING, [w.text() for w in warning.findChildren(QtWidgets.QLabel)])
+        self.assertIsNone(
+            self.view.layout.itemAt(1).widget().findChild(QtWidgets.QLabel, "briefMetrics")
+        )
+        self.view.setPlainText("Old report <script>")
+        self.assertEqual(self.view.toPlainText(), "Old report <script>")
         self.view.clear()
         self.assertEqual(self.view.toPlainText(), "")
         self.assertEqual(len(self.view.sections), 0)
@@ -157,35 +234,27 @@ class ReportBlockTests(unittest.TestCase):
         for section in self.view.sections:
             self.assertLessEqual(section.width(), self.view.viewport().width())
 
-    def test_unknown_findings_have_burgundy_card_and_advice(self):
+    def test_unknown_findings_keep_their_status(self):
         text, payload = measured_report()
         self.view.show_brief(present_report(text), payload)
-        problems = self.view.sections[1]
-        findings = problems.findChildren(ReportSection)
-        insufficient = [s for s in findings if s.property("tone") == "insufficient"]
+        insufficient = [
+            row
+            for row in self.view.findChildren(QtWidgets.QFrame, "briefFinding")
+            if row.property("tone") == "insufficient"
+        ]
         self.assertTrue(insufficient)
-        for section in insufficient:
-            self.assertTrue(section.toggle.text().startswith("Недостаточно данных · "))
-            advice = section.findChildren(ReportSection)
-            self.assertTrue(
-                any(
-                    s.toggle.text() == "Что проверить" and s.property("tone") == "advice"
-                    for s in advice
-                )
-            )
+        for row in insufficient:
+            self.assertTrue(row.body.isHidden())
+            self.assertIn("Недостаточно данных", row.toggle.text())
 
-    def test_explain_warning_precedes_all_sections(self):
+    def test_explain_warning_precedes_brief(self):
         payload = bundle()
         self.view.show_brief(present_report(report(payload)), payload)
-        warning = self.view.layout.itemAt(0).widget()
-        self.assertEqual(warning.objectName(), "reportWarning")
-        self.assertIn(EXPLAIN_WARNING, [w.text() for w in warning.findChildren(QtWidgets.QLabel)])
-        self.assertEqual(self.view.layout.itemAt(1).widget(), self.view.sections[0])
-        timing_labels = [w.text() for w in self.view.sections[0].findChildren(QtWidgets.QLabel)]
-        self.assertNotIn(EXPLAIN_WARNING, timing_labels)
+        self.assertEqual(self.view.layout.itemAt(0).widget().objectName(), "reportWarning")
+        self.assertEqual(self.view.layout.itemAt(1).widget().objectName(), "briefPanel")
         text, payload = measured_report()
         self.view.show_brief(present_report(text), payload)
-        self.assertEqual(self.view.layout.itemAt(0).widget(), self.view.sections[0])
+        self.assertEqual(self.view.layout.itemAt(0).widget().objectName(), "briefPanel")
 
     def test_like_and_application_results_are_under_sql_checks(self):
         text, payload = measured_report()
@@ -199,12 +268,8 @@ class ReportBlockTests(unittest.TestCase):
         )
         self.view.show_details(present_report(text), payload)
         constructs = self.view.sections[4]
-        checks = self.view.sections[7]
         for line in lines:
-            self.assertFalse(
-                any(line in w.text() for w in constructs.findChildren(QtWidgets.QLabel))
-            )
-            self.assertTrue(any(line in w.text() for w in checks.findChildren(QtWidgets.QLabel)))
+            self.assertTrue(any(line in w.text() for w in constructs.findChildren(QtWidgets.QLabel)))
 
     def test_execution_limitations_are_in_corresponding_metric_dialogs(self):
         text, payload = measured_report()

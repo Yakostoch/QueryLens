@@ -67,9 +67,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.nav_buttons["SQL"].setChecked(True)
         header.addWidget(navigation)
         header.addStretch()
-        self.badge = QtWidgets.QLabel("EXPLAIN")
-        self.badge.setObjectName("badge")
-        header.addWidget(self.badge)
         self.settings_button = QtWidgets.QPushButton("Настройки")
         self.settings_button.setIcon(make_icon("settings"))
         self.settings_button.clicked.connect(self.open_settings)
@@ -142,9 +139,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.timeout_spin.setAccessibleName("Лимит времени одного SQL")
         self.timeout_spin.setEnabled(False)
         self.measure_checkbox.toggled.connect(self.timeout_spin.setEnabled)
-        self.measure_checkbox.toggled.connect(
-            lambda checked: self.badge.setText("ANALYZE" if checked else "EXPLAIN")
-        )
         execution_options.addWidget(self.measure_checkbox)
         execution_options.addStretch()
         execution_options.addWidget(QtWidgets.QLabel("Лимит SQL:"))
@@ -191,7 +185,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 3)
         self.splitter.setStretchFactor(2, 2)
-        self.splitter.setSizes([260, 560, 420])
+        self.splitter.setSizes([220, 420, 620])
         self.pages = QtWidgets.QStackedWidget()
         self.pages.addWidget(self.splitter)
         self.database_panel = DatabasePanel()
@@ -344,7 +338,6 @@ class MainWindow(QtWidgets.QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "tagline"):
             self.tagline.setVisible(event.size().width() >= 1250)
-            self.badge.setVisible(event.size().width() >= 1100)
 
     @staticmethod
     def scroll_page(widget):

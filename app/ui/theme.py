@@ -23,6 +23,10 @@ COLORS = {
         advice_hover="#243e50",
         insufficient_bg="#482637",
         insufficient_border="#79455d",
+        antipattern_card_bg="#502735",
+        antipattern_border="#a95a70",
+        antipattern_text="#ffe3e8",
+        antipattern_hover="#633142",
         warning_bg="#342d1e",
         warning_border="#76613a",
         warning_text="#e7ce96",
@@ -49,6 +53,10 @@ COLORS = {
         advice_hover="#dfeaf1",
         insufficient_bg="#6b2b43",
         insufficient_border="#89435d",
+        antipattern_card_bg="#f9d8de",
+        antipattern_border="#d97b8c",
+        antipattern_text="#762537",
+        antipattern_hover="#f8d1d9",
         warning_bg="#fcf5e7",
         warning_border="#dbc69b",
         warning_text="#705625",
@@ -131,6 +139,30 @@ def apply_theme(app, name):
         QLabel#warningIcon { border: 2px solid %(warning_border)s;
             border-radius: 13px; font-size: 18px; font-weight: 700; }
         QFrame#reportMetric { background: %(field)s; border-radius: 6px; }
+        QFrame#briefPanel { background: %(panel)s; border: 1px solid %(border)s;
+            border-radius: 9px; }
+        QFrame#briefPanel QLabel { font-size: 12pt; }
+        QLabel#briefMetrics { color: %(accent)s; font-weight: 700; }
+        QLabel#briefHeading { font-size: 13pt; font-weight: 700; }
+        QFrame#briefProblems { background: %(panel)s; border: none; }
+        QFrame#briefFinding { background: %(antipattern_card_bg)s;
+            border: 1px solid %(antipattern_border)s;
+            border-radius: 6px; }
+        QFrame#briefFinding[tone="insufficient"] {
+            border-left: 3px solid %(antipattern_border)s; }
+        QFrame#briefFinding QLabel, QFrame#briefFinding QToolButton {
+            color: %(antipattern_text)s; }
+        QFrame#briefFinding QToolButton#reportToggle:hover {
+            background: %(antipattern_hover)s; }
+        QFrame#briefFinding QLabel#reportTitle { font-size: 12pt; font-weight: 700; }
+        QFrame#briefFinding QFrame#reportHeader { background: transparent; }
+        QFrame#briefCause { background: %(field)s; border: 1px solid %(border)s;
+            border-radius: 7px; }
+        QFrame#briefAdvice { background: %(advice_bg)s;
+            border-left: 3px solid %(advice_border)s; border-radius: 4px; }
+        QFrame#briefFinding QFrame#briefAdvice QLabel { color: %(advice_text)s; }
+        QLabel#briefAdviceTitle { font-weight: 700; }
+        QLabel#briefLocation, QLabel#briefFact { color: %(muted)s; }
         QLabel#structureSummary { color: %(muted)s; font-size: 14px; font-weight: 500; }
         QFrame#structureField { background: %(field)s; border: 1px solid %(border)s;
             border-radius: 7px; }
