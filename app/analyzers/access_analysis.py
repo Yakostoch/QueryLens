@@ -274,6 +274,8 @@ def _base_indexes(table, search):
     return bool(found), found
 
 
+# AP02: связывает выражение над столбцом в WHERE с условием сканирования и индексами.
+# AP03: проверяет начальный % в LIKE/ILIKE, роль условия в плане и триграммные индексы.
 def analyze_access(sql, syntax, plan, sources):
     """Собирает признаки для проверки условий доступа."""
     matches = [("AP02", x) for x in syntax["features"]["where_expressions"]]

@@ -34,6 +34,7 @@ def _edges(node, aliases):
     return set(), len(left | right) > 1
 
 
+# AP12: строит связи источников в каждой области SELECT и отмечает независимые группы.
 def analyze_source_graph(sql):
     tree = normalize_identifiers(
         parse_query(sql) if isinstance(sql, str) else sql.copy(), dialect="postgres"

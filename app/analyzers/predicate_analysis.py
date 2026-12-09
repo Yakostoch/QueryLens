@@ -67,6 +67,7 @@ def _matches(condition, target, fields, aliases):
         return False
 
 
+# AP04: проверяет всю группу OR, её ветви и фактический способ доступа в плане.
 def _or(select, node, sid, tree, metadata, plan):
     f = _entry("AP04", node, sid)
     f.update(
@@ -304,6 +305,7 @@ def _subplan(inner_resolved, nodes):
     return candidates[0] if len(candidates) == 1 else None
 
 
+# AP05: проверяет допустимость NULL по обе стороны NOT IN и семантику подзапроса.
 def _not_in(outer, node, sid, tree, select_ids, metadata, plan, cte_names):
     f = _entry("AP05", node, sid)
     f.update(

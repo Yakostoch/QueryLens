@@ -107,6 +107,59 @@ class ReportBlockTests(unittest.TestCase):
         self.assertIsNotNone(self.view.findChild(QtWidgets.QFrame, "briefCause"))
         self.assertLessEqual(self.view.widget().height(), self.view.viewport().height())
 
+    def test_sort_and_having_observations_use_separate_neutral_cards(self):
+        payload = bundle(
+            "SELECT status, COUNT(*) FROM flights GROUP BY status HAVING COUNT(*) > 5 "
+            "ORDER BY status",
+            [
+                dict(
+                    rule_id="AP07",
+                    status="sort_input_observed",
+                    order_by_keys=["status"],
+                    plan_nodes=[{"input_nodes": [{"plan_rows": 20}]}],
+                ),
+                dict(
+                    rule_id="AP09",
+                    status="having_predicates_checked",
+                    predicates=[dict(
+                        expression="COUNT(*) > 5",
+                        depends_on_aggregate=True,
+                        predicate_plan_location="after_aggregation",
+                    )],
+                ),
+            ],
+        )
+        presentation = present_report(report(payload))
+        self.view.show_brief(presentation, payload)
+        cards = self.view.findChildren(QtWidgets.QFrame, "briefObservation")
+        self.assertEqual(len(cards), 2)
+        self.assertTrue(all(card.body.isHidden() for card in cards))
+        cards[0].toggle.click()
+        self.assertFalse(cards[0].body.isHidden())
+        findings = self.view.findChildren(QtWidgets.QFrame, "briefFinding")
+        self.assertFalse(any(
+            card.findChild(QtWidgets.QLabel, "reportTitle").text().startswith(
+                ("Сортировка", "Фильтрация после группировки")
+            )
+            for card in findings
+        ))
+        titles = [card.findChild(QtWidgets.QLabel, "reportTitle").text() for card in cards]
+        self.assertEqual(titles, ["AP07 · Сортировка", "AP09 · HAVING"])
+
+    def test_other_observations_can_be_expanded_and_collapsed(self):
+        payload = bundle(
+            "SELECT id FROM users",
+            [dict(rule_id="AP14", status="window_pass_observed")],
+        )
+        self.view.show_brief(present_report(report(payload)), payload)
+        card = self.view.findChild(ReportSection, "briefObservation")
+        self.assertEqual(card.title_label.text(), "AP14 · Оконные функции")
+        self.assertTrue(card.body.isHidden())
+        card.toggle.click()
+        self.assertFalse(card.body.isHidden())
+        card.toggle.click()
+        self.assertTrue(card.body.isHidden())
+
     def test_three_findings_fit_default_result_pane(self):
         text, payload = measured_report()
         presentation = present_report(text)

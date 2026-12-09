@@ -6,14 +6,14 @@ import math
 MARKER = "ДИАГНОСТИЧЕСКИЕ ДАННЫЕ В JSON\n"
 TITLES = {
     "AP01": "Выбор столбцов SELECT *",
-    "AP02": "Вычисление в условии поиска",
-    "AP03": "Поиск внутри строки",
+    "AP02": "Функция после WHERE",
+    "AP03": "LIKE/ILIKE с начальным %",
     "AP04": "Условие с OR",
     "AP05": "Исключение строк через NOT IN",
     "AP06": "Удаление повторов DISTINCT",
-    "AP07": "Сортировка",
+    "AP07": "Сортировка ORDER BY",
     "AP08": "Пропуск строк OFFSET",
-    "AP09": "Фильтрация после группировки",
+    "AP09": "Фильтрация после группировки через HAVING",
     "AP11": "Подсчёт строк COUNT",
     "AP12": "Связи между таблицами",
     "AP13": "Промежуточный результат WITH",
@@ -27,7 +27,7 @@ MESSAGES = {
         "Оставьте только нужные поля, если полный набор не требуется.",
     ),
     "AP02": (
-        "Выражение проверяется фильтром; его затраты ещё не измерены.",
+        "Функция после WHERE проверяется фильтром; её затраты ещё не измерены.",
         "Сравните план и время варианта с подходящим индексом или равнозначным условием.",
     ),
     "AP03": (
@@ -223,6 +223,9 @@ def summarize(payload):
                     action = (
                         "Откройте подробности: там указано, каких данных не хватает для проверки."
                     )
+                if rule_id == "AP11" and source.get("count_usage") == "existence_only":
+                    why = "COUNT используется для булевой проверки существования."
+                    action = "Проверьте план и равнозначность варианта с EXISTS в подробностях."
                 if status in SPECIAL:
                     label, why, action = SPECIAL[status]
                 if late_cte:
@@ -317,6 +320,78 @@ def summarize(payload):
                 source_ref=fact["source_ref"],
             )
         )
+    sort_observations = []
+    for finding in payload.get("operation_analysis", {}).get("findings", []):
+        if finding.get("rule_id") != "AP07":
+            continue
+        status = finding.get("status")
+        if status == "sort_input_observed":
+            plan_nodes = finding.get("plan_nodes") or []
+            inputs = (plan_nodes[0].get("input_nodes") or []) if plan_nodes else []
+            input_rows = inputs[0].get("plan_rows") if len(inputs) == 1 else None
+            detail = "В плане есть отдельная сортировка"
+            if isinstance(input_rows, (int, float)) and not isinstance(input_rows, bool):
+                detail += f", оценка входа {input_rows:,.0f} строк".replace(",", " ")
+            detail += "."
+        elif status == "no_explicit_sort":
+            detail = "Отдельной сортировки в плане нет, порядок может обеспечиваться способом доступа."
+        else:
+            continue
+        keys = finding.get("order_by_keys") or []
+        order = _short(", ".join(keys), 80) if keys else "ORDER BY"
+        sort_observations.append(f"AP07 · {order}. {detail}")
+    having_observations = []
+    for finding in payload.get("operation_analysis", {}).get("findings", []):
+        if finding.get("rule_id") != "AP09" or finding.get("status") != "having_predicates_checked":
+            continue
+        for predicate in finding.get("predicates") or []:
+            if predicate.get("depends_on_aggregate") is True:
+                detail = "Условие зависит от агрегата и остаётся в HAVING."
+            elif predicate.get("predicate_plan_location") == "before_aggregation":
+                detail = "Условие по ключу группировки применено до агрегирования."
+            else:
+                continue
+            expression = _short(predicate.get("expression") or "HAVING", 80)
+            having_observations.append(f"AP09 · {expression}. {detail}")
+    other_observations = []
+    for finding in payload.get("volume_analysis", {}).get("findings", []):
+        if finding.get("rule_id") == "AP11" and finding.get("status") == "exact_count_required":
+            other_observations.append(dict(
+                title="AP11 · COUNT",
+                detail="Точный подсчёт требуется для результата запроса.",
+            ))
+    for scope in payload.get("sql_features", {}).get("source_connection_graph", {}).get("scopes", []):
+        if scope.get("status") == "connected":
+            other_observations.append(dict(
+                title="AP12 · Связи таблиц",
+                detail="В этой области запроса найдены условия связи между источниками.",
+            ))
+    for finding in payload.get("operation_analysis", {}).get("findings", []):
+        status = finding.get("status")
+        if finding.get("rule_id") == "AP13" and status in {
+            "cte_producer_observed", "cte_scan_observed", "no_explicit_cte_nodes"
+        }:
+            name = _short(finding.get("cte_name") or "CTE", 60)
+            detail = "В плане найден отдельный результат CTE."
+            if status == "cte_scan_observed":
+                detail = "В плане найдено чтение CTE."
+            elif status == "no_explicit_cte_nodes":
+                detail = "Отдельных узлов CTE в плане не найдено."
+            other_observations.append(dict(title=f"AP13 · {name}", detail=detail))
+        elif finding.get("rule_id") == "AP14" and status == "window_pass_observed":
+            other_observations.append(dict(
+                title="AP14 · Оконные функции",
+                detail="В плане найден проход WindowAgg. Проверьте объём его входа в подробностях.",
+            ))
+        elif finding.get("rule_id") == "AP15" and status == "join_plan_observed":
+            join_nodes = finding.get("join_nodes") or []
+            other_observations.append(dict(
+                title="AP15 · JOIN",
+                detail=(
+                    f"В плане найдено узлов соединения: {len(join_nodes)}."
+                    if join_nodes else "В плане найдено соединение таблиц."
+                ),
+            ))
     items.sort(key=lambda item: (item["priority"], item["source_ref"]))
     unique = []
     seen = set()
@@ -354,6 +429,12 @@ def summarize(payload):
         lines += ["Причина замедления пока не подтверждена."]
     if len(unique) > 3:
         lines += [f"Других замечаний: {len(unique) - 3}. См. «Подробности»."]
+    if sort_observations:
+        lines += ["", "Проверка сортировки"] + sort_observations
+    if having_observations:
+        lines += ["", "Проверка HAVING"] + having_observations
+    for observation in other_observations:
+        lines += ["", observation["title"], observation["detail"]]
     candidate_text = "\n\n".join(title + "\n" + sql for title, sql in dict.fromkeys(candidates))
     if candidate_text:
         candidate_text = (
@@ -366,6 +447,9 @@ def summarize(payload):
         findings=unique[:3],
         all_findings=unique,
         total_findings=len(unique),
+        sort_observations=sort_observations,
+        having_observations=having_observations,
+        other_observations=other_observations,
     )
 
 

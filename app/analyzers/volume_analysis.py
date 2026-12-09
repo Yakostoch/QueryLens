@@ -81,6 +81,7 @@ def _entry(rule, expression, scope_id):
     )
 
 
+# AP01: раскрывает SELECT * по каталогу и сопоставляет проекцию с нужными потребителю полями.
 def _star(select, target, sid, is_root, metadata, cte_names, plan, consumer):
     f = _entry("AP01", target.sql(dialect="postgres"), sid)
     f.update(
@@ -195,6 +196,7 @@ def _order_uniqueness(select, sid, metadata, cte_names):
     return "unknown"
 
 
+# AP08: оценивает пропускаемый префикс по OFFSET/LIMIT и проверяет порядок для пагинации.
 def _offset(select, sid, is_root, metadata, cte_names, plan):
     offset = select.args["offset"]
     value = _integer(offset.expression)
@@ -287,6 +289,7 @@ def _boolean_count(select, count):
     return None
 
 
+# AP11: отличает подсчёт для проверки существования от требуемого точного количества.
 def _count(select, count, sid, is_root, metadata, cte_names, plan, consumer):
     f = _entry("AP11", count.sql(dialect="postgres"), sid)
     f.update(
@@ -302,6 +305,16 @@ def _count(select, count, sid, is_root, metadata, cte_names, plan, consumer):
     )
     wanted = _boolean_count(select, count)
     if wanted is not None:
+        f["count_usage"] = "existence_only"
+    elif (
+        not is_root
+        and len(select.expressions) == 1
+        and isinstance(_unparen(select.expressions[0]), exp.Count)
+        and isinstance(select.parent, exp.Subquery)
+        and isinstance(select.parent.parent, exp.GT)
+        and select.parent.parent.this is select.parent
+        and _integer(select.parent.parent.expression) == 0
+    ):
         f["count_usage"] = "existence_only"
     elif consumer.get("count_usage") == "existence_only":
         f["count_usage"] = "consumer_existence_numeric_result"

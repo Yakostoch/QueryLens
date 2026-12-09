@@ -20,6 +20,7 @@ REGISTRY = (
 )
 
 
+# AP10: один SQL не раскрывает N+1, поэтому правило требует трассу операции приложения.
 def route_candidates(sql_features):
     """Возвращает найденные конструкции и недостающие данные."""
     features = sql_features["features"]

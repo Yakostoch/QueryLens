@@ -3,6 +3,7 @@ import json
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from app.controllers.workspace_controller import WorkspaceController
+from app.database.query_executor import MAX_SQL_TIMEOUT_MS
 from app.services.analysis_presentation import present_report
 from app.services.dataset_service import DatasetError, make_record, parse_report, write_records
 from app.ui.dialog.connection_dialog import ConnectionDialog
@@ -132,18 +133,45 @@ class MainWindow(QtWidgets.QMainWindow):
         self.measure_checkbox.setToolTip(
             "Выполняет SELECT для измерения; обычный EXPLAIN только строит план"
         )
-        self.timeout_spin = QtWidgets.QSpinBox()
-        self.timeout_spin.setRange(1, 30)
-        self.timeout_spin.setValue(5)
-        self.timeout_spin.setSuffix(" с")
-        self.timeout_spin.setAccessibleName("Лимит времени одного SQL")
-        self.timeout_spin.setEnabled(False)
-        self.measure_checkbox.toggled.connect(self.timeout_spin.setEnabled)
+        self.analysis_clock = QtCore.QElapsedTimer()
+        self.analysis_timer = QtCore.QTimer(self)
+        self.analysis_timer.setInterval(100)
+        self.analysis_timer.timeout.connect(self.update_analysis_elapsed)
+        self.analysis_elapsed = QtWidgets.QLabel("00:00.0")
+        self.analysis_elapsed.setObjectName("analysisElapsed")
+        self.analysis_elapsed.setAccessibleName("Время обработки EXPLAIN ANALYZE")
+        self.analysis_elapsed.setToolTip("Время обработки EXPLAIN ANALYZE в QueryLens")
+        self.analysis_elapsed.hide()
         execution_options.addWidget(self.measure_checkbox)
         execution_options.addStretch()
-        execution_options.addWidget(QtWidgets.QLabel("Лимит SQL:"))
-        execution_options.addWidget(self.timeout_spin)
+        execution_options.addWidget(self.analysis_elapsed)
         editor_layout.addLayout(execution_options)
+
+        timeout_options = QtWidgets.QWidget()
+        timeout_layout = QtWidgets.QHBoxLayout(timeout_options)
+        timeout_layout.setContentsMargins(0, 0, 0, 0)
+        timeout_label = QtWidgets.QLabel("Тайм-аут SQL")
+        timeout_label.setObjectName("muted")
+        timeout_layout.addWidget(timeout_label)
+        self.timeout_button = QtWidgets.QPushButton()
+        self.timeout_button.setObjectName("sqlTimeout")
+        self.timeout_button.setAccessibleName("Тайм-аут SQL")
+        self.timeout_button.setToolTip("Сколько PostgreSQL может выполнять один запрос")
+        self.set_sql_timeout(5)
+        timeout_menu = QtWidgets.QMenu(self.timeout_button)
+        timeout_menu.setObjectName("sqlTimeoutMenu")
+        for seconds in (5, 15, 30, 60, 120, 300, 600, 1800):
+            action = timeout_menu.addAction(self.sql_timeout_text(seconds))
+            action.triggered.connect(
+                lambda checked=False, value=seconds: self.set_sql_timeout(value)
+            )
+        timeout_menu.addSeparator()
+        timeout_menu.addAction("Своё значение…", self.choose_sql_timeout)
+        self.timeout_button.setMenu(timeout_menu)
+        timeout_layout.addWidget(self.timeout_button, 1)
+        timeout_options.hide()
+        self.measure_checkbox.toggled.connect(timeout_options.setVisible)
+        editor_layout.addWidget(timeout_options)
         editor_footer = QtWidgets.QHBoxLayout()
         self.position_label = QtWidgets.QLabel()
         self.position_label.setObjectName("muted")
@@ -383,6 +411,28 @@ class MainWindow(QtWidgets.QMainWindow):
             self.clear_analysis_result()
             self.status.setText("Запрос изменён · Запустите анализ заново")
 
+    @staticmethod
+    def sql_timeout_text(seconds):
+        if seconds % 60 == 0:
+            return f"{seconds // 60} мин"
+        return f"{seconds} с"
+
+    def set_sql_timeout(self, seconds):
+        self._sql_timeout_seconds = seconds
+        self.timeout_button.setText(self.sql_timeout_text(seconds))
+
+    def choose_sql_timeout(self):
+        seconds, accepted = QtWidgets.QInputDialog.getInt(
+            self,
+            "Тайм-аут SQL",
+            "Время выполнения в секундах",
+            self._sql_timeout_seconds,
+            1,
+            MAX_SQL_TIMEOUT_MS // 1000,
+        )
+        if accepted:
+            self.set_sql_timeout(seconds)
+
     def analyze(self):
         if self.pages.currentIndex() != 0 or self.controller.analysis_worker is not None:
             return
@@ -406,8 +456,15 @@ class MainWindow(QtWidgets.QMainWindow):
             sql,
             self.editor.context_label(),
             analyze=measured,
-            timeout_ms=self.timeout_spin.value() * 1000,
+            timeout_ms=self._sql_timeout_seconds * 1000,
         )
+
+    def update_analysis_elapsed(self):
+        seconds, deciseconds = divmod(self.analysis_clock.elapsed() // 100, 10)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        prefix = f"{hours:02d}:" if hours else ""
+        self.analysis_elapsed.setText(f"{prefix}{minutes:02d}:{seconds:02d}.{deciseconds}")
 
     def show_analysis_busy(self, busy):
         self.analyze_button.setEnabled(not busy)
@@ -415,15 +472,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.analyze_button.setText("Анализ…" if busy else "Анализировать")
         self.connect_button.setEnabled(not busy)
         self.measure_checkbox.setEnabled(not busy)
-        self.timeout_spin.setEnabled(not busy and self.measure_checkbox.isChecked())
+        self.timeout_button.setEnabled(not busy)
         self.cancel_analysis_button.setVisible(busy)
         if busy:
+            measured = self.measure_checkbox.isChecked()
+            if measured:
+                self.analysis_clock.start()
+                self.update_analysis_elapsed()
+                self.analysis_timer.start()
+            self.analysis_elapsed.setVisible(measured)
             self.clear_analysis_result()
             self.status.setText(
-                "Измеряю выполнение SELECT…"
-                if self.measure_checkbox.isChecked()
-                else "Получаю план PostgreSQL…"
+                "Измеряю выполнение SELECT…" if measured else "Получаю план PostgreSQL…"
             )
+        elif self.analysis_timer.isActive():
+            self.analysis_timer.stop()
+            self.update_analysis_elapsed()
 
     def clear_analysis_result(self):
         self.status.setToolTip("")

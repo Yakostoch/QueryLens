@@ -6,11 +6,12 @@ from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 from analysis_support import connect_fake_database, wait_analysis
-from PySide6 import QtWidgets
+from PySide6 import QtTest, QtWidgets
 
 from app.analyzers.plan_features import extract_plan_features
 from app.analyzers.runtime_analysis import analyze_runtime
 from app.collectors.explain import collect_explain
+from app.database.query_executor import MAX_SQL_TIMEOUT_MS
 from app.services.analysis_execution import AnalysisCancellation, AnalysisCancelled
 from app.services.analysis_service import AnalysisService
 from app.services.query_comparison import compare_queries
@@ -57,10 +58,10 @@ class MeasuredCollectorTests(unittest.TestCase):
 
     def test_readonly_and_timeouts_precede_measured_statement(self):
         c = connection()
-        r = collect_explain(c, "SELECT 1", analyze=True, timeout_ms=2000)
+        r = collect_explain(c, "SELECT 1", analyze=True, timeout_ms=120_000)
         calls = c.cursor.return_value.__enter__.return_value.execute.call_args_list
         self.assertEqual(calls[0].args[0], "SET TRANSACTION READ ONLY")
-        self.assertEqual(calls[1].args[1], ("2000",))
+        self.assertEqual(calls[1].args[1], ("120000",))
         self.assertEqual(calls[2].args[1], ("1000",))
         self.assertIn("ANALYZE, BUFFERS", calls[3].args[0])
         self.assertTrue(r["analyze"])
@@ -79,7 +80,7 @@ class MeasuredCollectorTests(unittest.TestCase):
             c.cursor.assert_not_called()
 
     def test_invalid_timeout_cannot_reach_driver(self):
-        for timeout in [True, 0, 30001, "5000"]:
+        for timeout in [True, 0, MAX_SQL_TIMEOUT_MS + 1, "5000"]:
             c = connection()
             with self.assertRaises(ValueError):
                 collect_explain(c, "SELECT 1", analyze=True, timeout_ms=timeout)
@@ -315,6 +316,46 @@ class MeasuredInterfaceTests(unittest.TestCase):
         self.assertTrue(w.measure_checkbox.isEnabled())
         self.assertIn("ИЗМЕРЕНИЯ ВЫПОЛНЕНИЯ", w.controller.history.store.search()[0]["result"])
 
+    def test_measured_run_uses_custom_timeout_and_freezes_elapsed(self):
+        w = self.window
+        release = threading.Event()
+
+        def analyze(*args, **options):
+            if not release.wait(3):
+                raise RuntimeError("Test timed out")
+            return "plan"
+
+        w.controller.analysis_service = MagicMock()
+        w.controller.analysis_service.analyze.side_effect = analyze
+        w.measure_checkbox.setChecked(True)
+        preset = next(a for a in w.timeout_button.menu().actions() if a.text() == "2 мин")
+        preset.trigger()
+        self.assertEqual(w.timeout_button.text(), "2 мин")
+        custom = w.timeout_button.menu().actions()[-1]
+        with patch.object(QtWidgets.QInputDialog, "getInt", return_value=(90, True)):
+            custom.trigger()
+        self.assertEqual(w.timeout_button.text(), "90 с")
+        try:
+            with patch.object(
+                QtWidgets.QMessageBox,
+                "question",
+                return_value=QtWidgets.QMessageBox.StandardButton.Yes,
+            ):
+                w.analyze()
+            self.assertFalse(w.analysis_elapsed.isHidden())
+            self.assertFalse(w.timeout_button.isEnabled())
+            QtTest.QTest.qWait(250)
+            self.assertNotEqual(w.analysis_elapsed.text(), "00:00.0")
+        finally:
+            release.set()
+            wait_analysis(w.controller)
+        self.assertEqual(w.controller.analysis_service.analyze.call_args.kwargs["timeout_ms"], 90_000)
+        self.assertFalse(w.analysis_timer.isActive())
+        final_time = w.analysis_elapsed.text()
+        QtTest.QTest.qWait(150)
+        self.assertEqual(w.analysis_elapsed.text(), final_time)
+        self.assertFalse(w.analysis_elapsed.isHidden())
+
     def test_cancelled_active_worker_is_not_saved(self):
         w = self.window
         entered = threading.Event()
@@ -331,9 +372,16 @@ class MeasuredInterfaceTests(unittest.TestCase):
 
         w.controller.analysis_service = MagicMock()
         w.controller.analysis_service.analyze.side_effect = analyze
-        w.analyze()
+        w.measure_checkbox.setChecked(True)
+        with patch.object(
+            QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Yes
+        ):
+            w.analyze()
         self.assertTrue(entered.wait(1))
+        self.assertTrue(w.analysis_timer.isActive())
         w.controller.cancel_analysis()
         wait_analysis(w.controller)
+        self.assertFalse(w.analysis_timer.isActive())
+        self.assertFalse(w.analysis_elapsed.isHidden())
         self.assertEqual(w.controller.history.store.search(), [])
         self.assertIn("отменён", w.output.toPlainText())

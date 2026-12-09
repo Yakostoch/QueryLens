@@ -71,6 +71,7 @@ OBSERVED = {
     "small_relation_context",
     "bitmap_or_group_observed",
     "no_explicit_sort",
+    "no_explicit_cte_nodes",
 }
 
 

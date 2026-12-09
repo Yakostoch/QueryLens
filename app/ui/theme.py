@@ -102,6 +102,9 @@ def apply_theme(app, name):
         QLabel#resourceValue { font-size: 23px; font-weight: 600; color: %(text)s; }
         QLabel#badge { color: %(accent)s; background: %(hover)s;
                        border-radius: 6px; padding: 5px 10px; }
+        QLabel#analysisElapsed { color: %(accent)s; background: %(hover)s;
+            border: 1px solid %(border)s; border-radius: 6px; padding: 4px 8px;
+            font-weight: 700; }
         QLabel#toolState { color: %(muted)s; background: %(field)s;
             border: 1px solid %(border)s; border-radius: 6px; padding: 4px 10px; }
         QLabel#toolState[selected="true"] { color: %(success_text)s;
@@ -156,6 +159,12 @@ def apply_theme(app, name):
             background: %(antipattern_hover)s; }
         QFrame#briefFinding QLabel#reportTitle { font-size: 12pt; font-weight: 700; }
         QFrame#briefFinding QFrame#reportHeader { background: transparent; }
+        QFrame#briefObservation { background: %(field)s;
+            border: 1px solid %(border)s; border-radius: 7px; }
+        QFrame#briefObservation QLabel, QFrame#briefObservation QToolButton {
+            color: %(text)s; }
+        QFrame#briefObservation QLabel#reportTitle {
+            color: %(accent)s; font-weight: 700; }
         QFrame#briefCause { background: %(field)s; border: 1px solid %(border)s;
             border-radius: 7px; }
         QFrame#briefAdvice { background: %(advice_bg)s;
@@ -201,6 +210,11 @@ def apply_theme(app, name):
         QPushButton { background: %(panel)s; border: 1px solid %(border)s;
                       border-radius: 7px; padding: 9px 14px; font-weight: 600; }
         QPushButton:hover { background: %(hover)s; border-color: %(accent)s; }
+        QPushButton#sqlTimeout { text-align: left; background: %(field)s;
+            padding: 6px 26px 6px 10px; }
+        QPushButton#sqlTimeout:hover { background: %(hover)s; }
+        QPushButton#sqlTimeout::menu-indicator { subcontrol-origin: padding;
+            subcontrol-position: center right; right: 9px; }
         QPushButton#primary { background: %(button)s; color: white; border-color: %(button)s; }
         QPushButton#primary:hover { background: #426fd8; }
         QPushButton#collectButton { background: %(success)s; color: white;
@@ -214,6 +228,9 @@ def apply_theme(app, name):
         QTreeWidget { outline: none; }
         QComboBox QAbstractItemView { background: %(panel)s; color: %(text)s;
             selection-background-color: %(selection)s; border: 1px solid %(border)s; }
+        QMenu#sqlTimeoutMenu { background: %(panel)s; border: 1px solid %(border)s; padding: 4px; }
+        QMenu#sqlTimeoutMenu::item { padding: 6px 14px; border-radius: 4px; }
+        QMenu#sqlTimeoutMenu::item:selected { background: %(hover)s; }
         QScrollBar:vertical { background: %(field)s; width: 10px; margin: 0; }
         QScrollBar::handle:vertical { background: %(border)s; min-height: 28px; border-radius: 5px; }
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

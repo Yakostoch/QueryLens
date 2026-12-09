@@ -1,7 +1,7 @@
 """Сравнение результатов и времени двух выбранных SELECT."""
 
 from app.analyzers.sql_features import parse_query
-from app.database.query_executor import QueryExecutor
+from app.database.query_executor import QueryExecutor, validate_sql_timeout
 from app.services.query_comparison import compare_queries
 
 
@@ -18,12 +18,7 @@ SELECT EXISTS (
 
 
 def check_results(database_service, parameters, original, candidate, *, timeout_ms=5000):
-    if (
-        isinstance(timeout_ms, bool)
-        or not isinstance(timeout_ms, int)
-        or not 100 <= timeout_ms <= 30000
-    ):
-        raise ValueError("Допустимый тайм-аут: 100–30000 мс.")
+    validate_sql_timeout(timeout_ms)
     before = parse_query(original).sql(dialect="postgres")
     after = parse_query(candidate).sql(dialect="postgres")
     query = difference_sql(before, after)

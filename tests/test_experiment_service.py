@@ -78,7 +78,7 @@ class ExperimentTests(unittest.TestCase):
 
     def test_invalid_timeout_or_repeats_never_connect(self):
         db = MagicMock()
-        for timeout in (0, True, 30001):
+        for timeout in (0, True, 2_147_483_648):
             with self.assertRaises(ValueError):
                 run_experiment(db, {}, "SELECT 1", "SELECT 1", timeout_ms=timeout)
         with self.assertRaises(ValueError):

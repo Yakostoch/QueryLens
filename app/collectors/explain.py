@@ -1,7 +1,7 @@
 """Получение JSON-плана с необязательным измерением выполнения."""
 
 from app.analyzers.sql_features import parse_query
-from app.database.query_executor import QueryExecutor
+from app.database.query_executor import QueryExecutor, validate_sql_timeout
 
 
 def collect_explain(connection, sql, *, analyze=False, timeout_ms=5000):
@@ -10,12 +10,7 @@ def collect_explain(connection, sql, *, analyze=False, timeout_ms=5000):
     parse_query(sql)
     if not isinstance(analyze, bool):
         raise ValueError("Режим ANALYZE должен быть булевым.")
-    if (
-        isinstance(timeout_ms, bool)
-        or not isinstance(timeout_ms, int)
-        or not 100 <= timeout_ms <= 30000
-    ):
-        raise ValueError("Допустимый тайм-аут: 100–30000 мс.")
+    validate_sql_timeout(timeout_ms)
     executor = QueryExecutor(connection)
     if analyze:
         # Ошибка настройки новой транзакции должна остановить выполнение.

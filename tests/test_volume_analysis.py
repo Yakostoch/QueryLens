@@ -43,6 +43,15 @@ class VolumeTests(unittest.TestCase):
             sql, extract_sql_features(sql), p or plan(), meta or source(), context
         )["findings"]
 
+    def test_nested_count_boolean_usage_is_recognized_without_rewrite(self):
+        findings = self.analyze(
+            "SELECT (SELECT COUNT(*) FROM users WHERE id = 100) > 0 AS has_users"
+        )
+        count = next(f for f in findings if f["rule_id"] == "AP11")
+        self.assertEqual(count["count_usage"], "existence_only")
+        self.assertEqual(count["status"], "nested_count_requires_plan_mapping")
+        self.assertIsNone(count["candidate_sql"])
+
     def test_star_count_and_expansion(self):
         f = self.analyze("SELECT * FROM users")[0]
         self.assertEqual(f["expanded_columns_count"], 3)

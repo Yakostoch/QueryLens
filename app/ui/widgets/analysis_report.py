@@ -785,6 +785,21 @@ class AnalysisReportView(QtWidgets.QScrollArea):
             problem_layout.addWidget(row)
         content.addWidget(problems)
 
+        for title, observations in (
+            ("AP07 · Сортировка", presentation.get("sort_observations", [])),
+            ("AP09 · HAVING", presentation.get("having_observations", [])),
+        ):
+            for observation in observations:
+                card = ReportSection(title, expanded=False)
+                card.setObjectName("briefObservation")
+                card.content.addWidget(brief_label(observation.split(" · ", 1)[-1]))
+                content.addWidget(card)
+        for observation in presentation.get("other_observations", []):
+            card = ReportSection(observation["title"], expanded=False)
+            card.setObjectName("briefObservation")
+            card.content.addWidget(brief_label(observation["detail"]))
+            content.addWidget(card)
+
         cause = QtWidgets.QFrame()
         cause.setObjectName("briefCause")
         cause_layout = QtWidgets.QVBoxLayout(cause)

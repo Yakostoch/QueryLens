@@ -7,6 +7,8 @@ from PySide6 import QtWidgets
 
 from app.analyzers.diagnostic_router import route_candidates
 from app.analyzers.diagnostic_tree import build_diagnostic_tree
+from app.analyzers.operation_analysis import analyze_operations
+from app.analyzers.plan_features import extract_plan_features
 from app.analyzers.sql_features import extract_sql_features
 from app.services.analysis_presentation import MARKER, present_report, summarize
 from app.ui.main_window import MainWindow
@@ -81,6 +83,105 @@ class PresentationTests(unittest.TestCase):
         ]:
             payload = bundle(findings=[dict(rule_id=rule, status=status)])
             self.assertEqual(summarize(payload)["total_findings"], 0)
+
+    def test_ap07_observed_sort_is_visible_without_false_problem(self):
+        payload = bundle(
+            "SELECT flight_id, scheduled_departure FROM bookings.flights "
+            "ORDER BY scheduled_departure DESC LIMIT 20",
+            [
+                dict(
+                    rule_id="AP07",
+                    status="sort_input_observed",
+                    order_by_keys=["scheduled_departure DESC"],
+                    plan_nodes=[{"input_nodes": [{"plan_rows": 1000}]}],
+                )
+            ],
+        )
+        result = summarize(payload)
+        self.assertEqual(result["total_findings"], 0)
+        self.assertIn("AP07 · scheduled_departure DESC", result["brief"])
+        self.assertIn("1 000 строк", result["brief"])
+
+    def test_ap07_index_order_is_visible_without_false_problem(self):
+        payload = bundle(
+            "SELECT flight_id FROM bookings.flights ORDER BY flight_id LIMIT 20",
+            [dict(
+                rule_id="AP07", status="no_explicit_sort", order_by_keys=["flight_id"]
+            )],
+        )
+        result = summarize(payload)
+        self.assertEqual(result["total_findings"], 0)
+        self.assertIn("AP07 · flight_id", result["brief"])
+        self.assertIn("Отдельной сортировки в плане нет", result["brief"])
+
+    def test_ap09_aggregate_having_is_visible_without_false_problem(self):
+        sql = (
+            "SELECT status, COUNT(*) AS flights_count FROM bookings.flights "
+            "GROUP BY status HAVING COUNT(*) > 100"
+        )
+        plan = extract_plan_features(
+            [{"Plan": {
+                "Node Type": "Aggregate",
+                "Strategy": "Hashed",
+                "Filter": "(count(*) > 100)",
+                "Plan Rows": 7,
+                "Plans": [{"Node Type": "Seq Scan", "Relation Name": "flights", "Plan Rows": 1000}],
+            }}]
+        )
+        payload = bundle(sql)
+        payload["operation_analysis"] = analyze_operations(
+            sql, payload["sql_features"], plan, {}
+        )
+        payload["diagnostic_tree"] = build_diagnostic_tree(payload)
+        result = summarize(payload)
+        self.assertIn("AP09 · COUNT(*) > 100", result["brief"])
+        self.assertIn("остаётся в HAVING", result["brief"])
+        self.assertFalse(any(f["title"] == "Фильтрация после группировки" for f in result["all_findings"]))
+
+    def test_ap09_early_group_key_filter_is_visible(self):
+        payload = bundle(
+            "SELECT status, COUNT(*) FROM bookings.flights GROUP BY status "
+            "HAVING status = 'Arrived'",
+            [dict(
+                rule_id="AP09",
+                status="having_predicates_checked",
+                predicates=[dict(
+                    expression="status = 'Arrived'",
+                    depends_on_aggregate=False,
+                    predicate_plan_location="before_aggregation",
+                )],
+            )],
+        )
+        result = summarize(payload)
+        self.assertIn("AP09 · status = 'Arrived'", result["brief"])
+        self.assertIn("до агрегирования", result["brief"])
+
+    def test_normal_cte_window_join_and_connected_sources_are_visible_as_observations(self):
+        payload = bundle(
+            "SELECT u.id FROM users u JOIN orders o ON o.user_id = u.id",
+            [
+                dict(rule_id="AP13", status="cte_producer_observed", cte_name="recent"),
+                dict(rule_id="AP14", status="window_pass_observed"),
+                dict(rule_id="AP15", status="join_plan_observed", join_nodes=[{}]),
+            ],
+        )
+        result = summarize(payload)
+        titles = [item["title"] for item in result["other_observations"]]
+        self.assertIn("AP12 · Связи таблиц", titles)
+        self.assertIn("AP13 · recent", titles)
+        self.assertIn("AP14 · Оконные функции", titles)
+        self.assertIn("AP15 · JOIN", titles)
+        self.assertEqual(result["total_findings"], 0)
+
+    def test_cte_without_explicit_plan_node_is_neutral_observation(self):
+        payload = bundle(
+            "WITH recent AS (SELECT id FROM users) SELECT id FROM recent",
+            [dict(rule_id="AP13", status="no_explicit_cte_nodes", cte_name="recent")],
+        )
+        result = summarize(payload)
+        self.assertEqual(result["total_findings"], 0)
+        self.assertIn("AP13 · recent", result["brief"])
+        self.assertIn("Отдельных узлов CTE", result["brief"])
 
     def test_select_star_does_not_invent_unused_columns(self):
         result = summarize(

@@ -1,5 +1,16 @@
 """Выполнение запросов на переданном соединении; жизненным циклом владеет сервис."""
 
+MAX_SQL_TIMEOUT_MS = 2_147_483_647
+
+
+def validate_sql_timeout(timeout_ms):
+    if (
+        isinstance(timeout_ms, bool)
+        or not isinstance(timeout_ms, int)
+        or not 100 <= timeout_ms <= MAX_SQL_TIMEOUT_MS
+    ):
+        raise ValueError(f"Допустимый тайм-аут SQL от 100 до {MAX_SQL_TIMEOUT_MS} мс.")
+
 
 class QueryExecutor:
     def __init__(self, connection):

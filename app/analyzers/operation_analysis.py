@@ -113,6 +113,7 @@ def _unique_projection(select, sid, metadata, ctes):
     return None
 
 
+# AP06: сопоставляет DISTINCT с устранением повторов в плане и уникальностью проекции.
 def _distinct(select, sid, simple, nodes, metadata, ctes):
     node = select.args["distinct"]
     f = _finding("AP06", node, sid)
@@ -159,6 +160,7 @@ def _distinct(select, sid, simple, nodes, metadata, ctes):
     return f
 
 
+# AP07: ищет сортировку результата в плане и оценивает объём её входа.
 def _sort(select, sid, simple, nodes):
     f = _finding("AP07", select.args["order"], sid)
     f.update(
@@ -203,6 +205,7 @@ def _sort(select, sid, simple, nodes):
     return f
 
 
+# AP09: разделяет условия HAVING по зависимости от агрегата и месту фильтрации в плане.
 def _having(select, sid, simple, nodes, metadata, plan):
     f = _finding("AP09", select.args["having"], sid)
     f.update(
@@ -314,6 +317,7 @@ def _having(select, sid, simple, nodes, metadata, plan):
     return f
 
 
+# AP13: сопоставляет производителя CTE и его потребителей с узлами плана.
 def _cte(cte, tree, nodes, sid=None):
     f = _finding("AP13", cte, sid)
     name = cte.alias_or_name
@@ -363,6 +367,7 @@ def _cte(cte, tree, nodes, sid=None):
     return f
 
 
+# AP14: ищет проходы WindowAgg и проверяет возможность привязать их к окнам SQL.
 def _windows(select, sid, simple, nodes):
     windows = [
         x
@@ -410,6 +415,7 @@ def _windows(select, sid, simple, nodes):
     return f
 
 
+# AP15: сопоставляет соединения SQL с узлами JOIN, их входами и оценкой кратности.
 def _joins(select, sid, simple, nodes):
     f = _finding("AP15", select, sid)
     f["expression"] = "; ".join(_sql(j) for j in select.args["joins"])
