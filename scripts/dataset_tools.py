@@ -20,6 +20,7 @@ from app.services.dataset_service import (
 from app.services.evaluation_service import evaluate_records, format_evaluation
 
 
+# Выполняет выбранную команду импорта, разметки, разделения или оценки набора.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)

@@ -28,6 +28,7 @@ CASES = [
 ]
 
 
+# Готовит или запускает итоговые проверки проекта и сравнение пар SQL-запросов.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

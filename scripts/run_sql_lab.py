@@ -12,30 +12,31 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.analyzers.access_analysis import analyze_access
-from app.analyzers.diagnostic_router import route_candidates
-from app.analyzers.operation_analysis import analyze_operations
+from app.analyzers.context import AnalysisContext, prepare_query
 from app.analyzers.plan_features import extract_plan_features
-from app.analyzers.predicate_analysis import analyze_predicates
-from app.analyzers.sql_features import extract_sql_features
-from app.analyzers.volume_analysis import analyze_volume
+from app.analyzers.runner import run_analysis
 from app.collectors.explain import collect_explain
-from app.services.analysis_context import collect_analysis_context, json_value
+from app.models.json_values import json_value
+from app.services.analysis_context import collect_analysis_context
 from app.services.analysis_service import AnalysisService
 
 
+# Сопоставляет диагностику сценария с ожидаемыми правилами и признаками плана.
 def check_case(case, plan, sources):
-    syntax = extract_sql_features(case["sql"])
-    triage = route_candidates(syntax)
+    query = prepare_query(case["sql"])
+    diagnostics = run_analysis(
+        AnalysisContext(query, plan, sources, case.get("consumer_context") or {})
+    )
+    triage = diagnostics["triage"]
     candidates = sorted(f["rule_id"] for f in triage["findings"] if f["status"] == "candidate")
     if candidates != sorted(case["expected_candidates"]):
         raise AssertionError("Unexpected syntax candidates")
     if sources["metadata"]["status"] != case.get("expected_metadata_status", "ok"):
         raise AssertionError("Unexpected metadata availability")
-    access = analyze_access(case["sql"], syntax, plan, sources)
-    volume = analyze_volume(case["sql"], syntax, plan, sources, case.get("consumer_context"))
-    predicates = analyze_predicates(case["sql"], syntax, plan, sources)
-    operations = analyze_operations(case["sql"], syntax, plan, sources)
+    access = diagnostics["access_analysis"]
+    volume = diagnostics["volume_analysis"]
+    predicates = diagnostics["predicate_analysis"]
+    operations = diagnostics["operation_analysis"]
     for rule, allowed in case.get("expected_operation_status", {}).items():
         actual = [f["status"] for f in operations["findings"] if f["rule_id"] == rule]
         if (not allowed and actual) or (
@@ -77,6 +78,7 @@ def check_case(case, plan, sources):
     }
 
 
+# Выполняет SQL-сценарии лаборатории и сохраняет планы и результаты проверок.
 def main():
     import psycopg
     from psycopg.rows import dict_row
@@ -197,13 +199,12 @@ def main():
                             from contextlib import nullcontext
 
                             class LabDatabase:
+                                # Возвращает уже открытое соединение без передачи управления его закрытием.
                                 def connect(self, parameters):
                                     return nullcontext(connection)
 
-                            report = AnalysisService(LabDatabase()).analyze(case["sql"], {})
-                            payload = json.loads(
-                                report.split("ДИАГНОСТИЧЕСКИЕ ДАННЫЕ В JSON\n", 1)[1]
-                            )
+                            result = AnalysisService(LabDatabase()).analyze(case["sql"], {})
+                            payload = result.payload
                             if (
                                 payload["sql"] != case["sql"]
                                 or payload["sources"]["metadata"]["status"] != "ok"

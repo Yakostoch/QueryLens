@@ -7,6 +7,7 @@ from app.collectors.metadata import collect_metadata
 from app.database.connection import connect_postgresql
 
 
+# Создаёт соединение в вызывающем потоке и сохраняет прежний формат отчёта.
 def collect_postgres(parameters, *, config=True, metadata=True, scope="database", sql=None):
     """Создаёт соединение в вызывающем потоке и сохраняет прежний формат отчёта."""
     with connect_postgresql(**parameters) as connection:

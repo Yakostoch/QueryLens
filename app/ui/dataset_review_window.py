@@ -19,11 +19,13 @@ from app.services.dataset_service import (
 from app.services.evaluation_service import evaluate_records, format_evaluation
 
 
+# Вычисляет SHA-256 содержимого файла, если файл существует.
 def _digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
 class DatasetReviewWindow(QtWidgets.QMainWindow):
+    # Создаёт окно ручной разметки и загружает исходные записи.
     def __init__(self, source, output):
         super().__init__()
         self.source, self.output = Path(source).resolve(), Path(output).resolve()
@@ -200,6 +202,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
         self.loading = False
         self.cases.setCurrentRow(0)
 
+    # Обновляет список примеров и счётчик одобренной разметки.
     def refresh_cases(self):
         with QtCore.QSignalBlocker(self.cases):
             self.cases.clear()
@@ -217,11 +220,13 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
             "Сохранение разметки не запускает SQL и обучение"
         )
 
+    # Отмечает текущую разметку как изменённую пользователем.
     def mark_dirty(self, *_):
         if not self.loading:
             self.dirty = True
             self.message.setText("Есть несохранённая разметка.")
 
+    # Согласует отметки правил в таблице и отмечает разметку как изменённую.
     def rule_changed(self, item):
         if self.loading:
             return
@@ -232,6 +237,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
                 self.rule_table.item(item.row(), 2).setCheckState(QtCore.Qt.CheckState.Unchecked)
         self.mark_dirty()
 
+    # Запрашивает сохранение изменений перед переходом к другому примеру.
     def confirm_navigation(self):
         if not self.dirty:
             return True
@@ -248,6 +254,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
             return self.save_current()
         return answer == QtWidgets.QMessageBox.StandardButton.Discard
 
+    # Проверяет несохранённые изменения и загружает выбранный пример в форму.
     def select_case(self, row):
         if row < 0 or row == self.index:
             return
@@ -297,6 +304,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
             f'Пример {row+1} · {record["case_id"][:12]} · разметка отдельно от исходных данных'
         )
 
+    # Собирает ручную разметку из текущих значений полей формы.
     def current_review(self):
         checked = lambda col: [
             f"AP{i+1:02}"
@@ -317,6 +325,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
             notes=self.notes.toPlainText(),
         )
 
+    # Проверяет разметку и сохраняет набор с защитой от внешних изменений файла.
     def save_current(self):
         if self.index < 0:
             return False
@@ -348,6 +357,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
         self.message.setText("Разметка сохранена: " + str(self.output))
         return True
 
+    # Рассчитывает качество по сохранённой разметке и показывает результат.
     def show_evaluation(self):
         if not self.confirm_navigation():
             return
@@ -368,6 +378,7 @@ class DatasetReviewWindow(QtWidgets.QMainWindow):
         layout.addWidget(close)
         dialog.exec()
 
+    # Разрешает закрытие окна после обработки несохранённых изменений.
     def closeEvent(self, event):
         if self.confirm_navigation():
             event.accept()

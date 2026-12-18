@@ -1,7 +1,7 @@
 """Сворачиваемые факты PostgreSQL с пояснениями и источниками данных."""
 
 from app.collectors.configuration import SETTINGS
-from app.services.report_formatter import (
+from app.reporters.collection import (
     format_report,
     setting_value,
     size,
@@ -73,6 +73,7 @@ STATISTICS = {
 
 
 class DatabaseReportView(AnalysisReportView):
+    # Строит секции отчёта с конфигурацией, метаданными и ошибками сбора.
     def show_report(self, report):
         self.clear()
         self._text = format_report(report)
@@ -160,6 +161,7 @@ class DatabaseReportView(AnalysisReportView):
         else:
             context.add_text("Сбор структуры и статистики БД выключен.")
 
+    # Добавляет накопленную статистику PostgreSQL с пояснениями показателей.
     def show_statistics(self, db):
         section = self.section("Накопленная статистика БД", expanded=False)
         section.add_help(

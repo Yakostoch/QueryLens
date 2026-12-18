@@ -7,6 +7,7 @@ class CollectionWorker(QtCore.QThread):
     report_ready = QtCore.Signal(object)
     failed = QtCore.Signal(str)
 
+    # Сохраняет параметры подключения, источники и область фонового сбора.
     def __init__(
         self,
         parameters,
@@ -24,6 +25,7 @@ class CollectionWorker(QtCore.QThread):
         self.metadata = metadata
         self.scope, self.sql = scope, sql
 
+    # Собирает отчёт в рабочем потоке и передаёт результат или ошибку через сигналы.
     def run(self):
         try:
             report = collect_report(

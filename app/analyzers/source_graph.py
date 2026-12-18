@@ -3,17 +3,13 @@
 from sqlglot import exp
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 
-from app.analyzers.sql_features import parse_query
+from app.analyzers.sql_parser import parse_query
+from app.analyzers.sql_structure import unwrap_parentheses as _unparen
 
 COMPARISONS = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE)
 
 
-def _unparen(node):
-    while isinstance(node, exp.Paren):
-        node = node.this
-    return node
-
-
+# Извлекает связи между источниками из условий соединения.
 def _edges(node, aliases):
     node = _unparen(node)
     if isinstance(node, (exp.And, exp.Or)):

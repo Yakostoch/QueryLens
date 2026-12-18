@@ -2,6 +2,7 @@ from PySide6 import QtWidgets
 
 
 class SettingsDialog(QtWidgets.QDialog):
+    # Создаёт форму выбора темы, размера шрифта и сохранения истории.
     def __init__(self, values, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Настройки QueryLens")

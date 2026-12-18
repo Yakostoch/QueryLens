@@ -1,6 +1,6 @@
 """Структурированное представление метаданных одного объекта PostgreSQL."""
 
-from app.services.report_formatter import size
+from app.reporters.collection import size
 from app.ui.widgets.analysis_report import ReportSection, ReportSql, add_metrics
 
 FIELDS = {
@@ -214,6 +214,7 @@ CONSTRAINTS = {
 }
 
 
+# Добавляет метаданные объекта с названиями и пояснениями показателей.
 def metadata_values(section, data, *, definitions=None):
     values = {}
     for key, value in data.items():
@@ -225,6 +226,7 @@ def metadata_values(section, data, *, definitions=None):
     add_metrics(section, values, definitions={**FIELDS, **(definitions or {})})
 
 
+# Создаёт вложенную секцию отчёта с пояснением.
 def child_section(parent, title, description, *, expanded=False):
     child = ReportSection(title, expanded=expanded)
     child.add_help(title, description)
@@ -232,6 +234,7 @@ def child_section(parent, title, description, *, expanded=False):
     return child
 
 
+# Создаёт секцию объекта базы с загрузкой содержимого при раскрытии.
 def show_relation(parent, table):
     section = child_section(
         parent,
@@ -239,6 +242,7 @@ def show_relation(parent, table):
         "Метаданные одного объекта PostgreSQL. Источники собираются независимо; ошибка одного не означает отсутствие индексов или ограничений.",
     )
 
+    # Заполняет секцию свойствами объекта при её раскрытии.
     def load(expanded):
         if expanded:
             section.toggle.toggled.disconnect(load)
@@ -248,6 +252,7 @@ def show_relation(parent, table):
     return section
 
 
+# Добавляет сведения об объекте, индексах, ограничениях и столбцах.
 def populate_relation(section, table):
     sources = (table.get("diagnostics") or {}).get("sources", {})
     for key, title, description in (
@@ -336,6 +341,7 @@ def populate_relation(section, table):
         columns.add_text("Сведения о столбцах не получены в этой области сбора.")
 
 
+# Отображает свойства объекта, размеры и сведения о статистике.
 def show_properties(section, data):
     kind = data.get("relation_kind")
     properties = {

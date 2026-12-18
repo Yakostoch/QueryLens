@@ -6,6 +6,7 @@ from app.ui.widgets.toggle_switch import ToggleSwitch
 class DatabaseOptionsDialog(QtWidgets.QDialog):
     """Только выбор отображаемых опций; сбором управляет контроллер."""
 
+    # Создаёт диалог выбора источников и области сбора данных PostgreSQL.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Что анализировать")
@@ -44,6 +45,7 @@ class DatabaseOptionsDialog(QtWidgets.QDialog):
         buttons.accepted.connect(self.accept)
         layout.addWidget(buttons)
 
+    # Добавляет переключатель с названием и пояснением в переданный макет.
     @staticmethod
     def add_option(layout, title, description):
         card = QtWidgets.QFrame()

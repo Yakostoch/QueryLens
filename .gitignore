@@ -4,3 +4,5 @@ __pycache__/
 .artifacts/
 .DS_Store
 .venv-clean/
+/tests/
+/scripts/

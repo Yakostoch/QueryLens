@@ -1,3 +1,4 @@
+# Подключение только к loopback; ввод адреса сервера не вызывает DNS.
 def connect_postgresql(*, host, port, database, user, password, sslmode):
     """Подключение только к loopback; ввод адреса сервера не вызывает DNS."""
     host = host.strip().lower()

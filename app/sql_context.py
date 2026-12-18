@@ -19,6 +19,7 @@ class SqlContext:
     statements: list[Statement]
     protected: list[tuple[int, int, bool]]
 
+    # Находит SQL-выражение, соответствующее позиции курсора.
     def current(self, position):
         # Пробелы между запросами относятся к следующему запросу.
         for index, statement in enumerate(self.statements):
@@ -30,6 +31,7 @@ class SqlContext:
                 return len(self.statements) - 1, last
         return None
 
+    # Проверяет, допускает ли позиция автодополнение вне строк и комментариев.
     def allows_completion(self, position):
         return not any(
             start < position < end or (position == end and not closed)
@@ -37,6 +39,7 @@ class SqlContext:
         )
 
 
+# Разделяет текст на SQL-выражения и отмечает области строк и комментариев.
 def scan_sql(text):
     statements = []
     protected = []
@@ -44,6 +47,7 @@ def scan_sql(text):
     has_code = False
     length = len(text)
 
+    # Добавляет найденное SQL-выражение без внешних пробелов.
     def append_statement(end, terminated=False):
         left, right = start, end
         while left < right and text[left].isspace():
@@ -125,10 +129,12 @@ def scan_sql(text):
     return SqlContext(text, statements, protected)
 
 
+# Переводит позицию символа Python в позицию UTF-16 для Qt.
 def qt_position(text, position):
     """Переводит позицию символа Python в позицию UTF-16 для Qt."""
     return len(text[:position].encode("utf-16-le")) // 2
 
 
+# Переводит позицию UTF-16 из Qt в индекс символа Python.
 def python_position(text, position):
     return len(text.encode("utf-16-le")[: position * 2].decode("utf-16-le", errors="ignore"))

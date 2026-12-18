@@ -7,6 +7,7 @@ class StatementsUnavailable(RuntimeError):
     """Расширение pg_stat_statements не установлено в текущей базе."""
 
 
+# Получает статистику заданного query_id из pg_stat_statements.
 def collect_statements(connection, query_id):
     from psycopg import sql
 

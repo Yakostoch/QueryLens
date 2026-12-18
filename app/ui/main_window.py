@@ -1,11 +1,9 @@
-import json
-
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from app.controllers.workspace_controller import WorkspaceController
 from app.database.query_executor import MAX_SQL_TIMEOUT_MS
-from app.services.analysis_presentation import present_report
-from app.services.dataset_service import DatasetError, make_record, parse_report, write_records
+from app.reporters.analysis_presentation import present_report
+from app.services.dataset_service import DatasetError, make_record, write_records
 from app.ui.dialog.connection_dialog import ConnectionDialog
 from app.ui.dialog.settings_dialog import SettingsDialog
 from app.ui.theme import apply_theme
@@ -18,6 +16,7 @@ from app.ui.widgets.sql_editor import SqlEditor
 
 
 class MainWindow(QtWidgets.QMainWindow):
+    # Создаёт рабочее окно, страницы приложения и связи с контроллерами.
     def __init__(self, data_dir=None, preferences=None, controller=None):
         super().__init__()
         self.setWindowTitle("QueryLens — SQL Workspace")
@@ -261,6 +260,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.status.setText("История недоступна. Можно продолжить работу без сохранения.")
             self.status.setToolTip(self.controller.history.initial_error)
 
+    # Переключает страницу и обновляет состояние навигации и строки статуса.
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
         self.nav_group.button(index).setChecked(True)
@@ -268,6 +268,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if index == 0:
             self.editor.setFocus()
 
+    # Открывает диалог подключения и связывает его с контроллером базы.
     def open_connection(self):
         if (
             self.controller.collection.busy
@@ -291,6 +292,7 @@ class MainWindow(QtWidgets.QMainWindow):
             signal.disconnect(slot)
         dialog.deleteLater()
 
+    # Отображает новое подключение и обновляет доступные действия.
     def show_connected(self, database):
         self.clear_analysis_result()
         self.connection_label.setText(f"PostgreSQL: {database}")
@@ -304,6 +306,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.database_panel.clear_report()
         self.refresh_collection_button()
 
+    # Обновляет доступность сбора с учётом подключения и выбранных источников.
     def refresh_collection_button(self):
         config = self.database_panel.config_option.isChecked()
         metadata = self.database_panel.metadata_option.isChecked()
@@ -311,6 +314,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.controller.can_collect_database(config, metadata)
         )
 
+    # Передаёт выбранные источники и текущий SQL контроллеру сбора.
     def start_collection(self):
         self.controller.collect_database(
             self.database_panel.config_option.isChecked(),
@@ -319,15 +323,18 @@ class MainWindow(QtWidgets.QMainWindow):
             self.editor.sql_for_analysis(),
         )
 
+    # Запускает мониторинг выбранных ресурсов с заданным интервалом.
     def start_monitoring(self):
         self.controller.start_monitoring(
             self.resource_panel.selected_options(), self.resource_panel.interval.currentData()
         )
 
+    # Запрашивает остановку мониторинга и обновляет состояние панели.
     def stop_monitoring(self):
         self.controller.monitoring.stop()
         self.resource_panel.show_stopping()
 
+    # Подготавливает панель базы к отображению нового сбора данных.
     def collection_started(self):
         self.database_panel.clear_report()
         self.database_panel.hint.setText("Собираю выбранные данные PostgreSQL…")
@@ -335,6 +342,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.database_panel.options_widget.setEnabled(False)
         self.refresh_collection_button()
 
+    # Запрашивает отмену сбора и обновляет его статус.
     def cancel_collection(self):
         if self.controller.collection.busy:
             self.controller.collection.cancel()
@@ -342,6 +350,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 "Отмена… Текущий запрос к каталогам ограничен таймаутом."
             )
 
+    # Показывает полученные данные и наличие ошибок отдельных сборщиков.
     def collection_ready(self, report):
         if self.controller.closing:
             return
@@ -352,9 +361,11 @@ class MainWindow(QtWidgets.QMainWindow):
             else "Сбор завершён. Ниже — факты, а не диагноз конкретного SQL."
         )
 
+    # Отображает ошибку сбора показателей базы данных.
     def show_collection_error(self, error_type):
         self.database_panel.hint.setText(f"Не удалось собрать показатели: {error_type}")
 
+    # Восстанавливает элементы управления после завершения или отмены сбора.
     def collection_finished(self, interrupted):
         self.database_panel.cancel_button.hide()
         self.database_panel.options_widget.setEnabled(True)
@@ -362,11 +373,13 @@ class MainWindow(QtWidgets.QMainWindow):
         if interrupted:
             self.database_panel.hint.setText("Сбор отменён. Можно запустить заново.")
 
+    # Обновляет видимость поясняющего текста при изменении размера окна.
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "tagline"):
             self.tagline.setVisible(event.size().width() >= 1250)
 
+    # Помещает виджет страницы в прокручиваемую область.
     @staticmethod
     def scroll_page(widget):
         scroll = QtWidgets.QScrollArea()
@@ -377,6 +390,7 @@ class MainWindow(QtWidgets.QMainWindow):
         scroll.setWidget(widget)
         return scroll
 
+    # Создаёт карточку с заголовком, меткой и содержимым.
     @staticmethod
     def make_card(title, badge_text, widget):
         card = QtWidgets.QFrame()
@@ -397,6 +411,7 @@ class MainWindow(QtWidgets.QMainWindow):
         layout.addWidget(widget, 1)
         return card, layout
 
+    # Показывает текущий запрос, строку и столбец курсора редактора.
     def update_position(self):
         cursor = self.editor.textCursor()
         self.position_label.setText(
@@ -406,21 +421,25 @@ class MainWindow(QtWidgets.QMainWindow):
             f"Столбец {cursor.positionInBlock() + 1} · Tab — дополнить слово"
         )
 
+    # Отмечает результат как устаревший после изменения SQL.
     def mark_output_stale(self):
         if self.output.toPlainText() and self.editor.toPlainText() != self._result_sql:
             self.clear_analysis_result()
             self.status.setText("Запрос изменён · Запустите анализ заново")
 
+    # Форматирует тайм-аут SQL в секундах или целых минутах.
     @staticmethod
     def sql_timeout_text(seconds):
         if seconds % 60 == 0:
             return f"{seconds // 60} мин"
         return f"{seconds} с"
 
+    # Сохраняет тайм-аут SQL и обновляет подпись кнопки.
     def set_sql_timeout(self, seconds):
         self._sql_timeout_seconds = seconds
         self.timeout_button.setText(self.sql_timeout_text(seconds))
 
+    # Открывает диалог выбора времени выполнения SQL.
     def choose_sql_timeout(self):
         seconds, accepted = QtWidgets.QInputDialog.getInt(
             self,
@@ -433,6 +452,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if accepted:
             self.set_sql_timeout(seconds)
 
+    # Получает SQL редактора и запускает анализ с выбранным режимом измерения.
     def analyze(self):
         if self.pages.currentIndex() != 0 or self.controller.analysis_worker is not None:
             return
@@ -459,6 +479,7 @@ class MainWindow(QtWidgets.QMainWindow):
             timeout_ms=self._sql_timeout_seconds * 1000,
         )
 
+    # Обновляет отображение времени, прошедшего с начала анализа.
     def update_analysis_elapsed(self):
         seconds, deciseconds = divmod(self.analysis_clock.elapsed() // 100, 10)
         minutes, seconds = divmod(seconds, 60)
@@ -466,6 +487,7 @@ class MainWindow(QtWidgets.QMainWindow):
         prefix = f"{hours:02d}:" if hours else ""
         self.analysis_elapsed.setText(f"{prefix}{minutes:02d}:{seconds:02d}.{deciseconds}")
 
+    # Переключает доступность элементов управления и таймер анализа.
     def show_analysis_busy(self, busy):
         self.analyze_button.setEnabled(not busy)
         self.history_panel.setEnabled(not busy)
@@ -489,6 +511,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.analysis_timer.stop()
             self.update_analysis_elapsed()
 
+    # Очищает представления анализа и отключает экспорт примера.
     def clear_analysis_result(self):
         self.status.setToolTip("")
         self._analysis_report = None
@@ -499,11 +522,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.result_tabs.setTabVisible(2, False)
         self.result_tabs.setTabVisible(3, False)
 
+    # Заполняет краткое, подробное и JSON-представления результата анализа.
     def display_analysis_result(self, report):
         self.status.setToolTip("")
         presentation = present_report(report)
-        if presentation["raw"]:
-            payload = json.loads(presentation["raw"])
+        if presentation["payload"] is not None:
+            payload = presentation["payload"]
             self.output.show_brief(presentation, payload)
             self.detail_output.show_details(presentation, payload)
         else:
@@ -514,14 +538,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self.result_tabs.setTabVisible(2, bool(presentation["raw"]))
         self.result_tabs.setTabVisible(3, bool(presentation["candidates"]))
         self.result_tabs.setCurrentIndex(0)
-        self._analysis_report = report if presentation["raw"] else None
+        self._analysis_report = presentation["payload"]
         self.export_case_button.setEnabled(self._analysis_report is not None)
 
+    # Сохраняет текущий результат анализа как пример для ручной разметки.
     def export_dataset_case(self):
         if self._analysis_report is None:
             return
         try:
-            record = make_record(parse_report(self._analysis_report))
+            record = make_record(self._analysis_report)
         except (DatasetError, ValueError, TypeError):
             self.status.setText(
                 "Этот отчёт не удалось подготовить для датасета. Выполните анализ заново."
@@ -542,6 +567,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self.status.setText("Пример сохранён для ручной разметки. Для обучения он пока не одобрен.")
 
+    # Очищает прошлый результат и показывает ошибку анализа.
     def show_analysis_error(self, message):
         self.clear_analysis_result()
         self.output.setPlainText(message)
@@ -549,6 +575,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status.setToolTip(message)
         self.editor.setFocus()
 
+    # Отображает готовый анализ и состояние его сохранения в истории.
     def show_analysis(self, sql, result, saved):
         if self.editor.toPlainText() != self._result_sql:
             self.status.setText("Анализ завершён для прежнего текста · Запустите анализ заново")
@@ -563,9 +590,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.controller.settings.values.save_history and self.controller.history.last_error:
             self.show_storage_error(self.controller.history.last_error)
 
+    # Обновляет историю с учётом текста поиска.
     def refresh_history(self, *_):
         self.controller.history.search(self.history_panel.search.text())
 
+    # Восстанавливает запрос и результат из истории после проверки изменений редактора.
     def restore_query(self, entry):
         if self.controller.analysis_worker is not None:
             self.status.setText(
@@ -588,14 +617,17 @@ class MainWindow(QtWidgets.QMainWindow):
         self.editor.document().setModified(False)
         self.status.setText("Открыт запрос из истории · Показан сохранённый результат")
 
+    # Удаляет выбранный запрос из истории и сообщает об успехе.
     def delete_query(self, query_id):
         if self.controller.history.delete(query_id):
             self.status.setText("Запись удалена из истории")
 
+    # Отображает ошибку доступа к истории в строке статуса.
     def show_storage_error(self, error):
         self.status.setText("Не удалось обновить историю. Текст запроса остался в редакторе.")
         self.status.setToolTip(str(error))
 
+    # Открывает настройки и сохраняет принятые пользователем значения.
     def open_settings(self):
         dialog = SettingsDialog(self.controller.settings.values, self)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
@@ -604,10 +636,12 @@ class MainWindow(QtWidgets.QMainWindow):
             )
         dialog.deleteLater()
 
+    # Обновляет шрифты результатов и сохраняет размер шрифта редактора.
     def save_editor_font_size(self, size):
         self.update_result_fonts()
         self.controller.settings.set_font_size(size)
 
+    # Согласует размеры шрифтов представлений результата с редактором.
     def update_result_fonts(self):
         brief_font = QtGui.QFont(QtWidgets.QApplication.font())
         brief_font.setPointSize(max(13, self.editor.font().pointSize()))
@@ -617,9 +651,11 @@ class MainWindow(QtWidgets.QMainWindow):
         for widget in (self.json_output, self.candidate_output):
             widget.setFont(self.editor.font())
 
+    # Показывает предупреждение об ошибке сохранения настроек.
     def show_settings_error(self, message):
         QtWidgets.QMessageBox.warning(self, "Настройки", message)
 
+    # Применяет выбранную тему и размеры шрифтов к интерфейсу.
     def apply_preferences(self, values=None):
         values = values if values is not None else self.controller.settings.values
         apply_theme(QtWidgets.QApplication.instance(), values.theme)
@@ -627,6 +663,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.update_result_fonts()
         self.editor.refresh_theme(values.theme)
 
+    # Закрывает окно после остановки фоновых задач и освобождения ресурсов.
     def closeEvent(self, event):
         if not self.controller.close():
             self.database_panel.hint.setText("Отмена… Ожидаю завершения фоновых задач.")

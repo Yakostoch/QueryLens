@@ -7,7 +7,7 @@ from html import escape
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from app.services.analysis_presentation import MESSAGES, TITLES
+from app.reporters.analysis_presentation import MESSAGES, TITLES
 from app.ui.widgets.sql_highlighter import SqlHighlighter
 
 # Название и смысл показателя. Оценки отделены от фактических измерений.
@@ -203,6 +203,7 @@ EXPLAIN_WARNING = (
 )
 
 
+# Возвращает название и пояснение показателя для отчёта.
 def metric_info(key):
     title, explanation = _metric_info(key)
     english = ENGLISH_METRICS.get(key, key)
@@ -239,6 +240,7 @@ def metric_info(key):
     return f"{english} / {title}", explanation
 
 
+# Определяет описание показателя с учётом псевдонимов и составных имён.
 def _metric_info(key):
     if key in METRICS:
         return METRICS[key]
@@ -312,6 +314,7 @@ def _metric_info(key):
     )
 
 
+# Создаёт переносимую текстовую метку для обычного текста, HTML или кода.
 def text_label(text, *, rich=False, code=False):
     label = QtWidgets.QLabel(text)
     font = QtGui.QFont(QtWidgets.QApplication.font())
@@ -336,6 +339,7 @@ def text_label(text, *, rich=False, code=False):
     return label
 
 
+# Небольшая строка сводки без кнопок и скрытого содержимого.
 def brief_label(text, name=None):
     """Небольшая строка сводки без кнопок и скрытого содержимого."""
     label = QtWidgets.QLabel(text)
@@ -353,6 +357,7 @@ def brief_label(text, name=None):
     return label
 
 
+# Сохраняет все строки отчёта, отделяя заголовки проверок и их доказательства.
 def readable_text(text):
     """Сохраняет все строки отчёта, отделяя заголовки проверок и их доказательства."""
     parts = []
@@ -373,6 +378,7 @@ def readable_text(text):
 class ReportSql(QtWidgets.QTextBrowser):
     """Подсвеченный SQL с высотой по содержимому и общей прокруткой отчёта."""
 
+    # Создаёт поле SQL с подсветкой синтаксиса для отчёта.
     def __init__(self, sql):
         super().__init__()
         self.setObjectName("reportSql")
@@ -389,6 +395,7 @@ class ReportSql(QtWidgets.QTextBrowser):
         self.document().documentLayout().documentSizeChanged.connect(self.fit_content)
         self.refresh_theme()
 
+    # Обновляет тему подсветки SQL по текущей палитре виджета.
     def refresh_theme(self):
         theme = (
             "dark"
@@ -397,15 +404,18 @@ class ReportSql(QtWidgets.QTextBrowser):
         )
         self.highlighter.set_theme(theme)
 
+    # Подгоняет высоту поля SQL под размер его документа.
     def fit_content(self, *args):
         height = math.ceil(self.document().size().height()) + 24
         if height != self.height():
             self.setFixedHeight(max(56, height))
 
+    # Обновляет высоту поля SQL после изменения его ширины.
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.fit_content()
 
+    # Обновляет подсветку SQL при смене палитры.
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QtCore.QEvent.Type.PaletteChange and hasattr(self, "highlighter"):
@@ -413,6 +423,7 @@ class ReportSql(QtWidgets.QTextBrowser):
 
 
 class ReportSection(QtWidgets.QFrame):
+    # Создаёт раскрываемую секцию отчёта с заголовком и содержимым.
     def __init__(self, title, *, expanded=True, parent=None, tone=None):
         super().__init__(parent)
         self.setObjectName("reportSection")
@@ -454,6 +465,7 @@ class ReportSection(QtWidgets.QFrame):
         self.toggle.setChecked(expanded)
         self.set_expanded(expanded)
 
+    # Переключает раскрытие секции при щелчке по её заголовку.
     def eventFilter(self, watched, event):
         if watched is self.title_label and event.type() == QtCore.QEvent.Type.MouseButtonRelease:
             if event.button() == QtCore.Qt.MouseButton.LeftButton:
@@ -461,6 +473,7 @@ class ReportSection(QtWidgets.QFrame):
                 return True
         return super().eventFilter(watched, event)
 
+    # Показывает или скрывает содержимое секции и обновляет стрелку.
     def set_expanded(self, expanded):
         self.body.setVisible(expanded)
         self.toggle.setArrowType(
@@ -469,20 +482,24 @@ class ReportSection(QtWidgets.QFrame):
         self.toggle.setChecked(expanded)
         self.toggle.setAccessibleDescription("Развёрнуто" if expanded else "Свёрнуто")
 
+    # Добавляет в секцию текст или SQL-код.
     def add_text(self, text, *, code=False):
         self.content.addWidget(
             text_label(text if code else readable_text(text), rich=not code, code=code)
         )
 
+    # Добавляет к заголовку кнопку с пояснением.
     def add_help(self, title, explanation, *, symbol="i"):
         self.header.addWidget(info_button(self, title, explanation, symbol=symbol))
 
+    # Добавляет вложенную секцию с рекомендацией.
     def add_advice(self, title, text):
         advice = ReportSection(title, tone="advice")
         advice.add_text(text)
         self.content.addWidget(advice)
         return advice
 
+    # Разбивает текст проверок на отдельные секции по правилам AP.
     def add_checks(self, text):
         current = self
         for paragraph in re.split(r"(?m)^(?=AP\d+:)", text):
@@ -494,6 +511,7 @@ class ReportSection(QtWidgets.QFrame):
             current.add_text(paragraph.strip())
 
 
+# Создаёт кнопку, открывающую пояснение к показателю или секции.
 def info_button(parent, title, explanation, *, symbol="i"):
     button = QtWidgets.QToolButton()
     button.setText(symbol)
@@ -507,6 +525,7 @@ def info_button(parent, title, explanation, *, symbol="i"):
     return button
 
 
+# Привязывает оговорки отчёта к тем показателям, которые они поясняют.
 def measurement_help(key, limitations):
     """Привязывает оговорки отчёта к тем показателям, которые они поясняют."""
     rules = (
@@ -548,6 +567,7 @@ def measurement_help(key, limitations):
     return list(dict.fromkeys(notes))
 
 
+# Добавляет показатели с названиями, значениями и пояснениями в секцию.
 def add_metrics(section, data, *, limitations=(), definitions=None):
     for key, value in data.items():
         title, explanation = (definitions or {}).get(key) or metric_info(key)
@@ -610,6 +630,7 @@ HEADINGS = {
 }
 
 
+# Разделяет подробный текст отчёта на именованные блоки.
 def split_details(details):
     sections = {}
     current = "О режиме анализа"
@@ -624,6 +645,7 @@ def split_details(details):
 class AnalysisReportView(QtWidgets.QScrollArea):
     """Единая прокрутка для карточек; текстовый API сохраняет совместимость истории."""
 
+    # Создаёт прокручиваемое представление секций диагностического отчёта.
     def __init__(self):
         super().__init__()
         self.setWidgetResizable(True)
@@ -640,6 +662,7 @@ class AnalysisReportView(QtWidgets.QScrollArea):
         self.layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
         self.setWidget(self.container)
 
+    # Удаляет секции отчёта и сбрасывает сохранённый текст.
     def clear(self):
         self._text = ""
         self.sections = []
@@ -650,22 +673,27 @@ class AnalysisReportView(QtWidgets.QScrollArea):
                 widget.deleteLater()
         self.verticalScrollBar().setValue(0)
 
+    # Возвращает текстовое представление текущего отчёта.
     def toPlainText(self):
         return self._text
 
+    # Возвращает признак доступности отчёта только для чтения.
     def isReadOnly(self):
         return True
 
+    # Задаёт текст, отображаемый при отсутствии отчёта.
     def setPlaceholderText(self, text):
         self._placeholder = text
         if not self._text:
             self.setPlainText("")
 
+    # Заменяет содержимое отчёта обычным текстом.
     def setPlainText(self, text):
         self.clear()
         self._text = text
         self.layout.addWidget(text_label(text or self._placeholder))
 
+    # Обновляет шрифты содержимого отчёта при смене шрифта виджета.
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QtCore.QEvent.Type.FontChange and hasattr(self, "container"):
@@ -680,12 +708,14 @@ class AnalysisReportView(QtWidgets.QScrollArea):
                 font.setPointSize(size)
                 sql.setFont(font)
 
+    # Создаёт секцию отчёта и добавляет её в представление.
     def section(self, title, *, expanded=True):
         section = ReportSection(title, expanded=expanded)
         self.layout.addWidget(section)
         self.sections.append(section)
         return section
 
+    # Добавляет в отчёт заметное предупреждение.
     def warning(self, text):
         warning = QtWidgets.QFrame()
         warning.setObjectName("reportWarning")
@@ -701,6 +731,7 @@ class AnalysisReportView(QtWidgets.QScrollArea):
         layout.addWidget(text_label(text), 1)
         self.layout.addWidget(warning)
 
+    # Показывает краткую сводку анализа с основными замечаниями и временем выполнения.
     def show_brief(self, presentation, payload):
         self.clear()
         self._text = presentation["brief"]
@@ -715,6 +746,7 @@ class AnalysisReportView(QtWidgets.QScrollArea):
         content.setSpacing(4)
         self.layout.addWidget(panel)
 
+        # Форматирует длительность измерения, проверяя допустимость числового значения.
         def elapsed(value):
             if not isinstance(value, (int, float)) or isinstance(value, bool):
                 return "нет данных"
@@ -819,6 +851,7 @@ class AnalysisReportView(QtWidgets.QScrollArea):
                 cause_layout.addWidget(brief_label("Измерено: " + fact["label"], "briefFact"))
         self.layout.addWidget(cause)
 
+    # Показывает подробный отчёт с диагностикой, метриками и пояснениями.
     def show_details(self, presentation, payload):
         self.clear()
         self._text = presentation["details"]
@@ -906,6 +939,7 @@ class AnalysisReportView(QtWidgets.QScrollArea):
             if title not in known and content:
                 self.section(title).add_text(content)
 
+    # Добавляет группы дерева диагностики и ссылки на подтверждающие сведения.
     def show_tree(self, section, payload, parts):
         diagnostic = payload.get("diagnostic_tree") or {}
         measured = diagnostic.get("measurement_status") == "measured"

@@ -1,21 +1,14 @@
 """Сбор диагностического контекста одного запроса."""
 
 import json
-from datetime import date, datetime, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 
 from app.collectors.configuration import collect_configuration
 from app.collectors.metadata import collect_metadata
+from app.models.json_values import json_value as json_value
 
 
-def json_value(value):
-    if isinstance(value, (date, datetime)):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return str(value)
-    raise TypeError(f"Unsupported diagnostic value: {type(value).__name__}")
-
-
+# Собирает метаданные и настройки для объектов, встречающихся в SQL и плане.
 def collect_analysis_context(connection, sql, plan_features):
     relations = sorted(
         {

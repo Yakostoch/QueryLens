@@ -12,6 +12,7 @@ from app.database.connection import connect_postgresql
 from app.services.query_structure import QueryStructureError
 
 
+# Пять независимых источников схемы; вход для будущего анализатора.
 def collect_features(
     parameters,
     *,
@@ -29,6 +30,7 @@ def collect_features(
     Каждый источник БД получает собственное соединение в вызывающем потоке.
     """
 
+    # Выполняет сборщик на отдельном соединении при наличии параметров подключения.
     def database(collector, *args):
         if parameters is None:
             raise ValueError("Подключение не задано")
@@ -68,6 +70,7 @@ def collect_features(
     }
 
 
+# Объединяет данные PostgreSQL и компьютера, сохраняя ошибки отдельных источников.
 def collect_report(
     parameters,
     config,

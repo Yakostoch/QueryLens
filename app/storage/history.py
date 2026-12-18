@@ -6,6 +6,7 @@ from pathlib import Path
 class HistoryStore:
     """История запусков. Каждый запуск сохраняется отдельно, включая результат."""
 
+    # Открывает SQLite-хранилище и создаёт таблицу истории при необходимости.
     def __init__(self, path):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -18,6 +19,7 @@ class HistoryStore:
                 "result TEXT NOT NULL, created_at TEXT NOT NULL)"
             )
 
+    # Сохраняет SQL с результатом анализа и возвращает идентификатор записи.
     def add(self, sql, result):
         with self.connection:
             cursor = self.connection.execute(
@@ -26,6 +28,7 @@ class HistoryStore:
             )
         return cursor.lastrowid
 
+    # Находит до 200 последних запросов, содержащих указанный текст.
     def search(self, text=""):
         # instr ищет буквальный текст: % и _ не превращаются в шаблоны SQL.
         return self.connection.execute(
@@ -34,9 +37,11 @@ class HistoryStore:
             (text,),
         ).fetchall()
 
+    # Удаляет запись истории по идентификатору.
     def delete(self, query_id):
         with self.connection:
             self.connection.execute("DELETE FROM queries WHERE id = ?", (query_id,))
 
+    # Закрывает соединение с хранилищем истории.
     def close(self):
         self.connection.close()

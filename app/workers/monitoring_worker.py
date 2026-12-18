@@ -7,11 +7,13 @@ class MonitoringWorker(QtCore.QThread):
     sample_ready = QtCore.Signal(object)
     failed = QtCore.Signal(str)
 
+    # Сохраняет выбранные ресурсы и интервал измерений фонового мониторинга.
     def __init__(self, options, interval, parent=None):
         super().__init__(parent)
         self.options = dict(options)
         self.interval = interval
 
+    # Передаёт снимки мониторинга через сигналы до остановки или ошибки.
     def run(self):
         try:
             for report in monitor_resources(

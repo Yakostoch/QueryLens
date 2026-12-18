@@ -4,6 +4,7 @@ from PySide6 import QtCore, QtWidgets
 class ConnectionDialog(QtWidgets.QDialog):
     connection_requested = QtCore.Signal(object, bool)
 
+    # Создаёт форму параметров подключения PostgreSQL и кнопки проверки.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Подключение к СУБД")
@@ -81,6 +82,7 @@ class ConnectionDialog(QtWidgets.QDialog):
         layout.addLayout(buttons)
         self.user.setPlaceholderText("postgres")
 
+    # Собирает параметры формы и отправляет запрос подключения или проверки.
     def request_connection(self, test_only=False):
         self.connection_requested.emit(
             dict(
@@ -94,21 +96,26 @@ class ConnectionDialog(QtWidgets.QDialog):
             test_only,
         )
 
+    # Переключает доступность формы на время подключения.
     def set_busy(self, busy):
         self.fields.setEnabled(not busy)
         self.test_button.setEnabled(not busy)
         self.connect_button.setEnabled(not busy)
 
+    # Отображает сообщение об ошибке подключения.
     def show_error(self, message):
         self.message.setText(message)
 
+    # Сообщает об успешной проверке подключения.
     def show_test_success(self):
         self.message.setText("Подключение успешно проверено.")
 
+    # Отмечает успешное подключение и принимает диалог.
     def show_connected(self, database):
         self.password.clear()
         self.accept()
 
+    # Закрывает диалог, если подключение сейчас не выполняется.
     def reject(self):
         self.password.clear()
         super().reject()

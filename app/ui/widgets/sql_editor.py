@@ -9,13 +9,16 @@ from app.ui.widgets.sql_highlighter import KEYWORDS, SqlHighlighter
 
 
 class LineNumbers(QtWidgets.QWidget):
+    # Создаёт область номеров строк для переданного редактора.
     def __init__(self, editor):
         super().__init__(editor)
         self.editor = editor
 
+    # Возвращает рекомендуемую ширину области номеров строк.
     def sizeHint(self):
         return QtCore.QSize(self.editor.number_area_width(), 0)
 
+    # Передаёт редактору отрисовку номеров видимых строк.
     def paintEvent(self, event):
         self.editor.paint_line_numbers(event)
 
@@ -26,6 +29,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
     context_changed = QtCore.Signal()
     font_size_changed = QtCore.Signal(int)
 
+    # Настраивает SQL-редактор, подсветку, автодополнение и номера строк.
     def __init__(self):
         super().__init__()
         font = QtGui.QFont("Consolas")
@@ -67,6 +71,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self.update_number_margin()
         self.highlight_current_line()
 
+    # Применяет размер шрифта в допустимом диапазоне и обновляет геометрию.
     def set_font_size(self, size):
         size = max(10, min(20, int(size)))
         self.reset_hover()
@@ -78,6 +83,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self.update_number_margin()
         self.numbers.update()
 
+    # Обновляет подсветку SQL и цвета выделения для выбранной темы.
     def refresh_theme(self, theme="dark"):
         self._statement_color = QtGui.QColor(COLORS[theme]["statement"])
         self.highlighter.set_theme(theme)
@@ -85,6 +91,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self.numbers.update()
         self.viewport().update()
 
+    # Пересчитывает границы SQL-выражений после изменения текста редактора.
     def update_context(self):
         text = self.toPlainText()
         if text != self._context.text:
@@ -94,11 +101,13 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self.viewport().update()
         self.context_changed.emit()
 
+    # Возвращает SQL-выражение под текущей позицией курсора.
     def current_statement(self):
         return self._context.current(
             python_position(self._context.text, self.textCursor().position())
         )
 
+    # Возвращает выделенный SQL или выражение под курсором для анализа.
     def sql_for_analysis(self):
         cursor = self.textCursor()
         if cursor.hasSelection():
@@ -109,6 +118,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         statement = current[1]
         return self._context.text[statement.start : statement.end]
 
+    # Формирует подпись текущего выделения или номера SQL-выражения.
     def context_label(self):
         if self.textCursor().hasSelection():
             return "Выделение"
@@ -117,6 +127,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
             f"Запрос {current[0] + 1}/{len(self._context.statements)}" if current else "Нет запроса"
         )
 
+    # Дополняет отрисовку редактора подсветкой SQL-выражения под указателем.
     def paintEvent(self, event):
         super().paintEvent(event)
         statement = self._hover_statement
@@ -155,12 +166,14 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         path.addRegion(region)
         painter.drawPath(path.simplified())
 
+    # Сбрасывает таймер и подсветку выражения под указателем.
     def reset_hover(self, *_):
         self._hover_timer.stop()
         self._hover_candidate = None
         self._hover_statement = None
         self.viewport().update()
 
+    # Находит SQL-выражение по координатам указателя в редакторе.
     def statement_at_point(self, point):
         if not self.viewport().rect().contains(point):
             return None
@@ -191,6 +204,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
             None,
         )
 
+    # Обновляет выражение для отложенной подсветки при движении указателя.
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
         if event.buttons() != QtCore.Qt.MouseButton.NoButton:
@@ -203,6 +217,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
             if candidate is not None:
                 self._hover_timer.start()
 
+    # Показывает подсветку выражения после задержки наведения.
     def show_hover_statement(self):
         point = self.viewport().mapFromGlobal(QtGui.QCursor.pos())
         if (
@@ -214,6 +229,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         else:
             self.reset_hover()
 
+    # Сбрасывает подсветку при уходе указателя или скрытии области редактора.
     def viewportEvent(self, event):
         if event.type() in (QtCore.QEvent.Type.Leave, QtCore.QEvent.Type.Hide) and hasattr(
             self, "_hover_timer"
@@ -221,10 +237,12 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
             self.reset_hover()
         return super().viewportEvent(event)
 
+    # Сбрасывает подсветку наведения перед обработкой нажатия мыши.
     def mousePressEvent(self, event):
         self.reset_hover()
         super().mousePressEvent(event)
 
+    # Меняет размер шрифта при прокрутке с Ctrl и обрабатывает обычную прокрутку.
     def wheelEvent(self, event):
         if event.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier:
             # Накапливаем небольшие смещения колеса и сенсорной панели.
@@ -247,6 +265,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self._wheel_remainder = 0.0
         super().wheelEvent(event)
 
+    # Извлекает слово перед курсором, если позиция допускает автодополнение.
     def completion_prefix(self):
         cursor = self.textCursor()
         text = self.toPlainText()
@@ -258,6 +277,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
             return ""
         return match.group()
 
+    # Показывает варианты автодополнения для текущего префикса.
     def show_completions(self, force=False):
         prefix = self.completion_prefix()
         if not prefix or (len(prefix) < 2 and not force):
@@ -274,6 +294,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self.position_completion_popup()
         return True
 
+    # Размещает окно автодополнения рядом с курсором в пределах экрана.
     def position_completion_popup(self):
         popup = self.completer.popup()
         cursor = self.cursorRect()
@@ -296,6 +317,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         left = max(available.left(), min(anchor.x(), available.right() - width + 1))
         popup.setGeometry(left, top, width, height)
 
+    # Заменяет текущий префикс выбранным вариантом автодополнения.
     def insert_completion(self, completion):
         prefix = self.completion_prefix()
         if not prefix:
@@ -314,15 +336,18 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         self.setTextCursor(cursor)
         self.completer.popup().hide()
 
+    # Рассчитывает ширину области номеров по числу строк документа.
     def number_area_width(self):
         digits = len(str(max(1, self.blockCount())))
         return 16 + self.fontMetrics().horizontalAdvance("9") * digits
 
+    # Обновляет отступ редактора и геометрию области номеров строк.
     def update_number_margin(self, *_):
         self.setViewportMargins(self.number_area_width(), 0, 0, 0)
         rect = self.contentsRect()
         self.numbers.setGeometry(rect.left(), rect.top(), self.number_area_width(), rect.height())
 
+    # Прокручивает или перерисовывает номера строк при изменении области редактора.
     def update_number_area(self, rect, dy):
         if dy:
             self.numbers.scroll(0, dy)
@@ -331,12 +356,14 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         if rect.contains(self.viewport().rect()):
             self.update_number_margin()
 
+    # Обновляет область номеров строк после изменения размера редактора.
     def resizeEvent(self, event):
         if hasattr(self, "_hover_timer"):
             self.reset_hover()
         super().resizeEvent(event)
         self.update_number_margin()
 
+    # Рисует номера видимых строк редактора.
     def paint_line_numbers(self, event):
         painter = QtGui.QPainter(self.numbers)
         painter.fillRect(event.rect(), self.palette().alternateBase())
@@ -358,6 +385,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
             top += height
             block = block.next()
 
+    # Подсвечивает строку, в которой находится текстовый курсор.
     def highlight_current_line(self):
         selection = QtWidgets.QTextEdit.ExtraSelection()
         color = self.palette().color(QtGui.QPalette.ColorRole.Highlight)
@@ -368,6 +396,7 @@ class SqlEditor(QtWidgets.QPlainTextEdit):
         selection.cursor.clearSelection()
         self.setExtraSelections([selection])
 
+    # Обрабатывает клавиши редактора и выбор вариантов автодополнения.
     def keyPressEvent(self, event):
         self.reset_hover()
         popup = self.completer.popup()

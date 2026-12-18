@@ -64,6 +64,7 @@ COLORS = {
 }
 
 
+# Применяет палитру и таблицу стилей выбранной темы приложения.
 def apply_theme(app, name):
     c = COLORS[name]
     font = QtGui.QFont(app.font())

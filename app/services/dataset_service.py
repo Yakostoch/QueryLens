@@ -12,7 +12,9 @@ from pathlib import Path
 import sqlglot
 from sqlglot import exp
 
-from app.services.analysis_presentation import MARKER, resolve, summarize
+from app.models.json_values import json_value
+from app.reporters.analysis_presentation import resolve, summarize
+from app.reporters.serialization import analysis_payload
 
 INPUT_KEYS = (
     "sql",
@@ -41,14 +43,19 @@ class DatasetError(ValueError):
     pass
 
 
+# Сериализует данные в JSON с устойчивым порядком ключей и проверкой чисел.
 def _json(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, allow_nan=False, default=json_value
+    )
 
 
+# Объединяет варианты параметров, сохраняя имена объектов.
 def fingerprint(sql):
     """Объединяет варианты параметров, сохраняя имена объектов."""
     tree = sqlglot.parse_one(sql, read="postgres")
 
+    # Заменяет литералы параметрами при построении шаблона SQL.
     def normalize(node):
         if isinstance(node, exp.Literal):
             return exp.Literal.string("__value__") if node.is_string else exp.Literal.number("0")
@@ -60,10 +67,10 @@ def fingerprint(sql):
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+# Извлекает диагностические данные из результата или сохранённого отчёта и проверяет структуру.
 def parse_report(text):
-    _, separator, raw = text.rpartition(MARKER)
     try:
-        payload = json.loads(raw if separator else text)
+        payload = analysis_payload(text)
     except (ValueError, TypeError) as error:
         raise DatasetError("Нужен отчёт с диагностическим JSON или сам JSON-пакет.") from error
     if (
@@ -79,11 +86,12 @@ def parse_report(text):
     return payload
 
 
+# Выбирает диагностические блоки без параметров подключения.
 def make_record(payload):
     """Выбирает диагностические блоки без параметров подключения.
 
     Значения в SQL и статистике сохраняются без обезличивания."""
-    payload = parse_report(_json(payload))
+    payload = parse_report(_json(parse_report(payload)))
     try:
         short = summarize(payload)["brief"]
         sql_fingerprint = fingerprint(payload["sql"])
@@ -128,6 +136,7 @@ def make_record(payload):
     )
 
 
+# Проверяет весь набор перед записью и сохраняет его целиком.
 def write_records(path, records, *, overwrite=False):
     """Проверяет весь набор перед записью и сохраняет его целиком."""
     path = Path(path)
@@ -150,6 +159,7 @@ def write_records(path, records, *, overwrite=False):
             temporary.unlink(missing_ok=True)
 
 
+# Импортирует сохранённые отчёты без запуска сборщиков.
 def import_records(paths):
     """Импортирует сохранённые отчёты без запуска сборщиков."""
     records, errors, seen = [], [], set()
@@ -188,6 +198,7 @@ def import_records(paths):
     return records, errors
 
 
+# Читает записи JSONL и проверяет каждую запись набора данных.
 def read_records(path):
     result = []
     for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
@@ -211,6 +222,7 @@ def read_records(path):
     return result
 
 
+# Проверяет заполнение ответа, автора и семьи перед одобрением.
 def validate_review(record):
     """Проверяет заполнение ответа, автора и семьи перед одобрением."""
     review = record.get("review") or {}
@@ -260,6 +272,7 @@ def validate_review(record):
     return True
 
 
+# Проверяет целостность исходных данных независимо от разметки.
 def validate_record(record):
     """Проверяет целостность исходных данных независимо от разметки."""
     try:
@@ -272,6 +285,7 @@ def validate_record(record):
         raise DatasetError("Исходные данные изменены после экспорта; сформируйте запись заново.")
 
 
+# Создаёт отдельную запись для редактируемой разметки.
 def review_sheet(records):
     """Создаёт отдельную запись для редактируемой разметки."""
     items = []
@@ -295,6 +309,7 @@ def review_sheet(records):
     return dict(sheet_schema_version=1, items=items)
 
 
+# Присоединяет ручную разметку к копии набора и проверяет её корректность.
 def apply_review(records, sheet):
     if (
         not isinstance(sheet, dict)
@@ -326,6 +341,7 @@ def apply_review(records, sheet):
     return result
 
 
+# Помещает связанные примеры в одну выборку по семье или шаблону SQL.
 def training_splits(records, seed="querylens-v1"):
     """Помещает связанные примеры в одну выборку по семье или шаблону SQL."""
     approved, seen = [], set()
@@ -341,6 +357,7 @@ def training_splits(records, seed="querylens-v1"):
         raise DatasetError("Нет записей с заполненной ручной разметкой approved.")
     parents = list(range(len(approved)))
 
+    # Находит корень группы связанных примеров со сжатием пути.
     def find(i):
         while parents[i] != i:
             parents[i] = parents[parents[i]]

@@ -6,6 +6,7 @@ from app.ui.widgets.analysis_report import AnalysisReportView, ReportSection, te
 
 
 class StructureCard(ReportSection):
+    # Создаёт карточку объекта базы с отложенным отображением столбцов.
     def __init__(self, table, *, query_scope=False):
         super().__init__(f"{table['schema']}.{table['name']}", expanded=False)
         self.table = table
@@ -40,6 +41,7 @@ class StructureCard(ReportSection):
         )
         self.toggle.toggled.connect(self.load_fields)
 
+    # Создаёт строки столбцов при первом раскрытии карточки.
     def load_fields(self, expanded):
         if not expanded or self.loaded:
             return
@@ -83,18 +85,22 @@ class StructureCard(ReportSection):
             self.add_text("Поля в выбранной области сбора не найдены.")
         self.filter_fields()
 
+    # Проверяет совпадение поискового текста с именем объекта.
     def table_matches(self, query):
         return query in self.toggle.text().casefold()
 
+    # Проверяет совпадение поискового текста с именем или типом столбца.
     @staticmethod
     def field_matches(field, query):
         return any(query in str(field.get(key) or "").casefold() for key in ("name", "type"))
 
+    # Показывает столбцы, соответствующие текущему фильтру карточки.
     def filter_fields(self):
         show_all = not self.query or self.table_matches(self.query)
         for row, field in self.field_widgets:
             row.setVisible(show_all or self.field_matches(field, self.query))
 
+    # Фильтрует карточку и её столбцы по поисковому тексту.
     def filter(self, query):
         self.query = query
         table_match = self.table_matches(query)
@@ -112,6 +118,7 @@ class StructureCard(ReportSection):
 class DatabaseStructureView(AnalysisReportView):
     visible_count_changed = QtCore.Signal(int, int)
 
+    # Создаёт представление карточек структуры базы данных.
     def __init__(self):
         super().__init__()
         self.cards = []
@@ -120,6 +127,7 @@ class DatabaseStructureView(AnalysisReportView):
         self.empty_label = None
         self.setAccessibleName("Структура базы данных")
 
+    # Очищает карточки, поисковый запрос и состояние раскрытия.
     def clear(self):
         super().clear()
         self.cards = []
@@ -127,6 +135,7 @@ class DatabaseStructureView(AnalysisReportView):
         self.expansion_before_filter = []
         self.empty_label = None
 
+    # Заполняет представление объектами из собранных метаданных базы.
     def show_structure(self, db):
         self.clear()
         if not db or not db.get("metadata_collected", True):
@@ -145,6 +154,7 @@ class DatabaseStructureView(AnalysisReportView):
         self.empty_label.setVisible(not self.cards)
         self.visible_count_changed.emit(len(self.cards), len(self.cards))
 
+    # Применяет поисковый фильтр и обновляет число видимых объектов.
     def set_filter(self, text):
         query = text.strip().casefold()
         if query and not self.query:

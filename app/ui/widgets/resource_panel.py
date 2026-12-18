@@ -7,6 +7,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 
 class LiveChart(QtWidgets.QWidget):
+    # Настраивает график ресурсов, цвета рядов и единицы измерения.
     def __init__(self, colors, unit, fixed_max=None, parent=None):
         super().__init__(parent)
         self.colors = colors
@@ -17,14 +18,17 @@ class LiveChart(QtWidgets.QWidget):
         self.setMinimumWidth(200)
         self.setAccessibleName(f"График, единицы: {unit}; текущие значения указаны над графиком")
 
+    # Добавляет точку измерения и запрашивает перерисовку графика.
     def append(self, elapsed, values):
         self.points.append((elapsed, values))
         self.update()
 
+    # Удаляет накопленные точки графика и обновляет его отображение.
     def clear(self):
         self.points.clear()
         self.update()
 
+    # Рисует шкалы, подписи и линии показателей ресурсов.
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
@@ -87,6 +91,7 @@ class LiveChart(QtWidgets.QWidget):
 
 
 class ResourcePanel(QtWidgets.QWidget):
+    # Создаёт панель выбора ресурсов, управления мониторингом и графиков.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.elapsed = 0.0
@@ -193,9 +198,11 @@ class ResourcePanel(QtWidgets.QWidget):
         )
         layout.addWidget(self.console, 1)
 
+    # Возвращает выбранные для мониторинга ресурсы.
     def selected_options(self):
         return {key: checkbox.isChecked() for key, checkbox in self.options.items()}
 
+    # Обновляет доступность запуска и видимость выбранных графиков.
     def update_options(self):
         if not hasattr(self, "start_button"):
             return
@@ -203,6 +210,7 @@ class ResourcePanel(QtWidgets.QWidget):
         for key, enabled in self.selected_options().items():
             self.cards[key].setVisible(enabled)
 
+    # Сбрасывает время мониторинга, графики и текстовые показания.
     def clear(self):
         self.elapsed = 0
         self.charts_widget.hide()
@@ -214,6 +222,7 @@ class ResourcePanel(QtWidgets.QWidget):
         for detail in self.details.values():
             detail.setText("Ожидание данных")
 
+    # Переключает элементы управления при запуске и завершении мониторинга.
     def set_busy(self, busy):
         self.options_widget.setEnabled(not busy)
         self.start_button.setEnabled(not busy and any(self.selected_options().values()))
@@ -227,15 +236,18 @@ class ResourcePanel(QtWidgets.QWidget):
         elif not self._failed:
             self.status.setText("Мониторинг остановлен · Последние данные сохранены на экране")
 
+    # Отображает ожидание остановки мониторинга.
     def show_stopping(self):
         self.stop_button.setEnabled(False)
         self.status.setText("Останавливаю мониторинг…")
 
+    # Показывает ошибку мониторинга в статусе и журнале панели.
     def show_error(self, message):
         self._failed = True
         self.status.setText(message)
         self.console.appendPlainText(message)
 
+    # Обновляет графики и текстовые показатели по очередному снимку ресурсов.
     def show_sample(self, report):
         self.charts_widget.show()
         sample = report["samples"][-1]

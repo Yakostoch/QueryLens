@@ -1,6 +1,7 @@
 from PySide6 import QtCore, QtGui
 
 
+# Рисует значки с учётом плотности пикселей экрана.
 def make_icon(name, color="#99b5e5"):
     """Рисует значки с учётом плотности пикселей экрана."""
     pixmap = QtGui.QPixmap(48, 48)

@@ -5,6 +5,7 @@ from app.database.query_executor import QueryExecutor, validate_sql_timeout
 from app.services.query_comparison import compare_queries
 
 
+# Строит SQL для сравнения наборов строк с учётом повторений.
 def difference_sql(original, candidate):
     # Для сравнения и измерения используем один нормализованный SQL.
     before = parse_query(original).sql(dialect="postgres")
@@ -17,6 +18,7 @@ SELECT EXISTS (
 ) AS differs"""
 
 
+# Сравнивает структуру и строки результатов исходного и изменённого запросов.
 def check_results(database_service, parameters, original, candidate, *, timeout_ms=5000):
     validate_sql_timeout(timeout_ms)
     before = parse_query(original).sql(dialect="postgres")
@@ -48,6 +50,7 @@ def check_results(database_service, parameters, original, candidate, *, timeout_
         )
 
 
+# Проверяет результаты двух запросов и выполняет повторные замеры их планов.
 def run_experiment(
     database_service, parameters, original, candidate, *, repeats=5, timeout_ms=5000
 ):
@@ -79,6 +82,7 @@ def run_experiment(
     return result
 
 
+# Формирует краткий вывод о совпадении результатов и выполненных замерах.
 def concise_experiment(result):
     status = result["result_check"]["status"]
     if status == "different_contract":

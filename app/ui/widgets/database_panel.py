@@ -8,6 +8,7 @@ from app.ui.widgets.database_structure import DatabaseStructureView
 class DatabasePanel(QtWidgets.QWidget):
     options_changed = QtCore.Signal()
 
+    # Создаёт панель сбора данных базы со структурой и отчётом.
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QtWidgets.QVBoxLayout(self)
@@ -104,6 +105,7 @@ class DatabasePanel(QtWidgets.QWidget):
         split.setSizes([460, 660])
         layout.addWidget(split, 1)
 
+    # Создаёт карточку с заголовком и вертикальным макетом.
     @staticmethod
     def make_card(title):
         card = QtWidgets.QFrame()
@@ -116,6 +118,7 @@ class DatabasePanel(QtWidgets.QWidget):
         body.addWidget(label)
         return card, body
 
+    # Обновляет описание выбранных источников и области сбора.
     def update_options_summary(self):
         selected = []
         if self.config_option.isChecked():
@@ -126,6 +129,7 @@ class DatabasePanel(QtWidgets.QWidget):
             "Выбрано: " + ", ".join(selected) if selected else "Ничего не выбрано"
         )
 
+    # Очищает отчёт, фильтр и карточки структуры базы.
     def clear_report(self):
         self.report.clear()
         self.structure_search.clear()
@@ -134,13 +138,15 @@ class DatabasePanel(QtWidgets.QWidget):
         for value in self.metric_values.values():
             value.setText("—")
 
+    # Показывает число видимых объектов структуры базы.
     def update_structure_count(self, visible, total):
         self.structure_hint.setText(
             f"Показано объектов: {visible} из {total} · Раскройте объект для просмотра полей."
         )
 
+    # Отображает отчёт сбора и обновляет структуру базы.
     def show_report(self, report):
-        from app.services.report_formatter import size
+        from app.reporters.collection import size
 
         self.clear_report()
         self.report.show_report(report)

@@ -51,10 +51,12 @@ STATE_QUOTES = {state: quote for quote, state in QUOTE_STATES.items()}
 class SqlHighlighter(QtGui.QSyntaxHighlighter):
     """Подсветка SQL с поддержкой многострочных строк и комментариев."""
 
+    # Подключает подсветку к документу и задаёт начальную тему.
     def __init__(self, document):
         super().__init__(document)
         self.set_theme("dark")
 
+    # Создаёт форматы SQL-токенов для темы и обновляет подсветку документа.
     def set_theme(self, theme):
         self.formats = {}
         for token, color in SYNTAX_COLORS[theme].items():
@@ -67,6 +69,7 @@ class SqlHighlighter(QtGui.QSyntaxHighlighter):
             self.formats[token] = style
         self.rehighlight()
 
+    # Находит конец строки в кавычках с учётом удвоенных закрывающих символов.
     @staticmethod
     def quote_end(text, start, closer):
         while True:
@@ -78,12 +81,14 @@ class SqlHighlighter(QtGui.QSyntaxHighlighter):
             else:
                 return end + 1, True
 
+    # Подсвечивает SQL-блок с учётом строк, комментариев и состояния прошлого блока.
     def highlightBlock(self, text):
         # Qt считает позиции в UTF-16, а Python считает символы.
         offsets = [0]
         for char in text:
             offsets.append(offsets[-1] + (2 if ord(char) > 0xFFFF else 1))
 
+        # Применяет формат токена, переводя границы символов в позиции UTF-16.
         def paint(start, end, kind):
             self.setFormat(offsets[start], offsets[end] - offsets[start], self.formats[kind])
 

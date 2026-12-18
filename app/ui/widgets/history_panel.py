@@ -7,6 +7,7 @@ class HistoryPanel(QtWidgets.QFrame):
     restore_requested = QtCore.Signal(object)
     delete_requested = QtCore.Signal(int)
 
+    # Создаёт панель поиска, просмотра и удаления истории запросов.
     def __init__(self):
         super().__init__()
         self.setObjectName("card")
@@ -43,6 +44,7 @@ class HistoryPanel(QtWidgets.QFrame):
         self.items.itemSelectionChanged.connect(self.update_actions)
         self.update_actions()
 
+    # Заполняет список истории и обновляет сообщение для пустого результата.
     def set_entries(self, entries):
         self.items.clear()
         for row in entries:
@@ -65,16 +67,19 @@ class HistoryPanel(QtWidgets.QFrame):
         self.empty.setVisible(not entries)
         self.update_actions()
 
+    # Обновляет доступность действий для выбранной записи истории.
     def update_actions(self):
         selected = self.items.currentItem() is not None
         self.open_button.setEnabled(selected)
         self.delete_button.setEnabled(selected)
 
+    # Отправляет сигнал восстановления выбранного запроса.
     def restore(self, *_):
         item = self.items.currentItem()
         if item:
             self.restore_requested.emit(item.data(QtCore.Qt.ItemDataRole.UserRole))
 
+    # Отправляет сигнал удаления выбранной записи истории.
     def delete_selected(self):
         item = self.items.currentItem()
         if item:

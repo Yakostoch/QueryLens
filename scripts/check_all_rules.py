@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from app.services.validation_report import summarize_validation, validation_text
 
 
+# Проверяет допустимость имени отдельной тестовой базы данных.
 def validate_database_name(name):
     if (
         not name.startswith("querylens_test")
@@ -26,6 +27,7 @@ def validate_database_name(name):
         )
 
 
+# Готовит или выполняет проверку всех правил на отдельной тестовой базе.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

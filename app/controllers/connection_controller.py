@@ -9,16 +9,19 @@ class ConnectionController(QtCore.QObject):
     tested = QtCore.Signal()
     connected = QtCore.Signal(str)
 
+    # Создаёт контроллер подключения с заданным сервисом базы данных.
     def __init__(self, service=None, parent=None):
         super().__init__(parent)
         self.service = service if service is not None else DatabaseService()
         self.connection = None
         self._parameters = None
 
+    # Возвращает копию параметров текущего подключения.
     @property
     def parameters(self):
         return dict(self._parameters) if self._parameters is not None else None
 
+    # Проверяет подключение или открывает его и сообщает результат через сигналы.
     def connect_database(self, parameters, test_only=False):
         self.busy_changed.emit(True)
         try:
@@ -44,6 +47,7 @@ class ConnectionController(QtCore.QObject):
         finally:
             self.busy_changed.emit(False)
 
+    # Закрывает текущее соединение и сбрасывает параметры подключения.
     def close(self):
         self._parameters = None
         if self.connection is not None:

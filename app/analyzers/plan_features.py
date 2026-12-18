@@ -5,6 +5,7 @@ class PlanFormatError(ValueError):
     pass
 
 
+# Проверяет JSON-план EXPLAIN и извлекает узлы с их показателями.
 def extract_plan_features(document):
     if not isinstance(document, list) or len(document) != 1:
         raise PlanFormatError("Ожидался JSON-план одной SQL-команды.")
@@ -13,6 +14,7 @@ def extract_plan_features(document):
         raise PlanFormatError("В результате EXPLAIN отсутствует Plan.")
     nodes = []
 
+    # Рекурсивно собирает свойства узла плана и его дочерних операций.
     def visit(node, path, parent):
         if not isinstance(node, dict):
             raise PlanFormatError("Некорректный узел JSON-плана.")

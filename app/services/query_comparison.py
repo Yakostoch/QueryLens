@@ -16,6 +16,7 @@ SESSION_SQL = """SELECT current_database() AS database, current_user AS role,
  current_setting('transaction_read_only') AS read_only"""
 
 
+# Выполняет повторные измерения двух запросов и сопоставляет время выполнения.
 def compare_queries(
     database_service,
     parameters,

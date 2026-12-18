@@ -6,10 +6,11 @@ from app.services.analysis_execution import AnalysisCancellation, AnalysisCancel
 
 
 class AnalysisWorker(QtCore.QThread):
-    result_ready = QtCore.Signal(str)
+    result_ready = QtCore.Signal(object)
     failed = QtCore.Signal(str)
     cancelled = QtCore.Signal()
 
+    # Сохраняет параметры фонового анализа и создаёт средство его отмены.
     def __init__(
         self, service, sql, parameters, context, parent=None, *, analyze=False, timeout_ms=5000
     ):
@@ -22,10 +23,12 @@ class AnalysisWorker(QtCore.QThread):
         self.timeout_ms = timeout_ms
         self.cancellation = AnalysisCancellation()
 
+    # Запрашивает остановку потока и отменяет выполняемый диагностический запрос.
     def requestInterruption(self):
         super().requestInterruption()
         self.cancellation.cancel()
 
+    # Выполняет анализ в потоке и передаёт результат, отмену или ошибку через сигналы.
     def run(self):
         try:
             if self.isInterruptionRequested():

@@ -12,6 +12,7 @@ from app.services.database_service import DatabaseService
 from app.services.query_comparison import compare_queries
 
 
+# Читает два SQL-запроса, выполняет сравнение и сохраняет результаты замеров.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True)

@@ -7,19 +7,16 @@ from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.analyzers.access_analysis import analyze_access
-from app.analyzers.diagnostic_router import route_candidates
+from app.analyzers.context import AnalysisContext, prepare_query
 from app.analyzers.diagnostic_tree import build_diagnostic_tree
-from app.analyzers.operation_analysis import analyze_operations
 from app.analyzers.plan_features import extract_plan_features
-from app.analyzers.predicate_analysis import analyze_predicates
+from app.analyzers.runner import run_analysis
 from app.analyzers.runtime_analysis import analyze_runtime
-from app.analyzers.sql_features import extract_sql_features
-from app.analyzers.volume_analysis import analyze_volume
-from app.services.analysis_presentation import resolve
+from app.reporters.analysis_presentation import resolve
 from app.services.dataset_service import DatasetError, make_record, write_records
 
 
+# Объединяет сохранённые планы, сценарии и предложения разметки для аудита.
 def prepare(captures, cases, control_plan, proposals):
     cases = {c["case_id"]: c for c in cases}
     rows, replay = {}, []
@@ -32,11 +29,13 @@ def prepare(captures, cases, control_plan, proposals):
             continue
         case = cases[key]
         sql = case["sql"]
-        syntax = extract_sql_features(sql)
+        query = prepare_query(sql)
+        syntax = query.syntax
         plan = extract_plan_features(captured["explain"]["plan"])
         sources = captured["sources"]
         consumer = case.get("consumer_context", {})
-        triage = route_candidates(syntax)
+        diagnostics = run_analysis(AnalysisContext(query, plan, sources, consumer))
+        triage = diagnostics["triage"]
         actual = sorted(f["rule_id"] for f in triage["findings"] if f["status"] == "candidate")
         if actual != sorted(case["expected_candidates"]):
             raise DatasetError("Не совпала спецификация синтаксиса: " + key)
@@ -52,10 +51,10 @@ def prepare(captures, cases, control_plan, proposals):
             plan_summary=plan["summary"],
             runtime_analysis=analyze_runtime(plan, measured=False),
             triage=triage,
-            access_analysis=analyze_access(sql, syntax, plan, sources),
-            volume_analysis=analyze_volume(sql, syntax, plan, sources, consumer),
-            predicate_analysis=analyze_predicates(sql, syntax, plan, sources),
-            operation_analysis=analyze_operations(sql, syntax, plan, sources),
+            access_analysis=diagnostics["access_analysis"],
+            volume_analysis=diagnostics["volume_analysis"],
+            predicate_analysis=diagnostics["predicate_analysis"],
+            operation_analysis=diagnostics["operation_analysis"],
         )
         payload["diagnostic_tree"] = build_diagnostic_tree(payload)
         record = make_record(payload)
@@ -122,6 +121,7 @@ def prepare(captures, cases, control_plan, proposals):
     )
 
 
+# Читает входные данные аудита и сохраняет подготовленный набор результатов.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("captures", "cases", "control-plan", "proposals"):

@@ -1,139 +1,21 @@
 """Извлечение конструкций SQL для последующих проверок."""
 
-import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ErrorLevel, SqlglotError
+from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.scope import traverse_scope
 
-
-class SQLInputError(ValueError):
-    """Ошибка с текстом, пригодным для показа пользователю."""
-
-
-def parse_query(sql):
-    if not isinstance(sql, str) or not sql.strip():
-        raise SQLInputError("Введите один SELECT-запрос.")
-    try:
-        statements = [
-            node
-            for node in sqlglot.parse(sql, read="postgres", error_level=ErrorLevel.RAISE)
-            if node is not None and not isinstance(node, exp.Semicolon)
-        ]
-    except SqlglotError as error:
-        raise SQLInputError("Не удалось разобрать SQL. Проверьте синтаксис PostgreSQL.") from error
-    if len(statements) != 1:
-        raise SQLInputError("Выберите ровно один SELECT-запрос.")
-    tree = statements[0]
-    if not isinstance(tree, (exp.Select, exp.SetOperation, exp.Subquery)):
-        raise SQLInputError("На этом этапе поддерживаются SELECT и их объединения.")
-    # SQL проверяет PostgreSQL; права чтения и тайм-аут задаются в соединении.
-    forbidden = {
-        "Insert",
-        "Update",
-        "Delete",
-        "Merge",
-        "Create",
-        "Drop",
-        "Alter",
-        "Command",
-        "Copy",
-        "Into",
-        "Lock",
-        "Transaction",
-        "Commit",
-        "Rollback",
-    }
-    if any(type(node).__name__ in forbidden for node in tree.walk()):
-        raise SQLInputError(
-            "Пока поддерживается SELECT без изменения данных, INTO и блокировки строк."
-        )
-    return tree
+from app.analyzers.sql_parser import SQLInputError, parse_query
+from app.analyzers.sql_structure import expression_clause as _clause
+from app.analyzers.sql_structure import expression_sql as _sql
+from app.analyzers.sql_structure import inside_window as _inside_window
+from app.analyzers.sql_structure import like_pattern as _pattern
+from app.analyzers.sql_structure import select_owner as _select_owner
 
 
-def _sql(node):
-    return node.sql(dialect="postgres") if node is not None else None
-
-
-def _select_owner(node):
-    while node is not None:
-        if isinstance(node, exp.Select):
-            return node
-        node = node.parent
-    return None
-
-
-def _clause(node):
-    parent = node.parent
-    while parent is not None:
-        if isinstance(parent, exp.Where):
-            return "where"
-        if isinstance(parent, exp.Having):
-            return "having"
-        if isinstance(parent, exp.Join):
-            return "on"
-        if isinstance(parent, exp.Select):
-            return "select"
-        parent = parent.parent
-    return "unknown"
-
-
-def _inside_window(node):
-    parent = node.parent
-    while parent is not None and not isinstance(parent, exp.Select):
-        if isinstance(parent, exp.Window):
-            return True
-        parent = parent.parent
-    return False
-
-
-def _pattern(like):
-    value = like.expression
-    # Не вычисляем функции SQL и не подставляем неизвестные параметры.
-    pattern = value.this if isinstance(value, exp.Literal) and value.is_string else None
-    escape = "\\"
-    if isinstance(like.parent, exp.Escape) and like.parent.this is like:
-        escape_node = like.parent.expression
-        if isinstance(escape_node, exp.Literal) and escape_node.is_string:
-            escape = escape_node.this
-        else:
-            escape = None
-    valid_escape = escape is not None and len(escape) <= 1
-    leading = None
-    longest = None
-    if pattern is not None and valid_escape:
-        leading = pattern.startswith("%") and escape != "%"
-        current = longest = 0
-        index = 0
-        while index < len(pattern):
-            char = pattern[index]
-            if escape and char == escape:
-                index += 1
-                if index == len(pattern):
-                    # Ошибочный шаблон проверит PostgreSQL.
-                    leading = longest = None
-                    break
-                current += 1
-            elif char in "%_":
-                longest = max(longest, current)
-                current = 0
-            else:
-                current += 1
-            longest = max(longest, current)
-            index += 1
-    return {
-        "operator": "ILIKE" if isinstance(like, exp.ILike) else "LIKE",
-        "search_expression": _sql(like.this),
-        "pattern_expression": _sql(value),
-        "pattern_value": pattern,
-        "escape_character": escape,
-        "has_leading_wildcard": leading,
-        "longest_literal_run_length": longest,
-    }
-
-
-def extract_sql_features(sql):
+# Сохраняет исходные конструкции SQL до разрешения имён.
+def extract_sql_features(sql, *, tree=None):
     """Сохраняет исходные конструкции SQL до разрешения имён."""
-    tree = parse_query(sql)
+    tree = parse_query(sql) if tree is None else tree
     selects = list(tree.find_all(exp.Select))
     scope_ids = {id(node): f"select_{number}" for number, node in enumerate(selects, 1)}
     features = {
@@ -157,6 +39,7 @@ def extract_sql_features(sql):
     scopes = []
     arithmetic_types = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)
 
+    # Добавляет SQL-признак с выражением и идентификатором его SELECT.
     def record(key, node, **values):
         owner = _select_owner(node)
         features[key].append(

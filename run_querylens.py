@@ -17,6 +17,7 @@ DEPENDENCIES = {
 }
 
 
+# Готовит окружение дочернего процесса без внешних настроек путей Qt.
 def child_environment(environment):
     values = dict(environment)
     for key in (
@@ -30,6 +31,7 @@ def child_environment(environment):
     return values
 
 
+# Проверяет версию Python и наличие совместимых версий зависимостей.
 def dependency_issues():
     issues = []
     if sys.version_info < (3, 10):
@@ -46,6 +48,7 @@ def dependency_issues():
     return issues
 
 
+# Проверяет окружение или запускает графическое приложение QueryLens.
 def main():
     parser = argparse.ArgumentParser(description="Запуск QueryLens и локальная проверка окружения.")
     parser.add_argument(

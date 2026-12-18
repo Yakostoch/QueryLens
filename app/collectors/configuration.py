@@ -39,6 +39,7 @@ SETTINGS = {
 }
 
 
+# Получает выбранные настройки PostgreSQL и отмечает недоступные параметры.
 def collect_configuration(connection):
     rows = QueryExecutor(connection).fetch_all(
         "SELECT name, setting, unit, vartype, source, context, pending_restart "

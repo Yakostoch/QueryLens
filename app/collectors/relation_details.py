@@ -87,6 +87,7 @@ ORDER BY attname, inherited
 """
 
 
+# Собирает свойства индексов и объединяет сведения об их ключах.
 def _indexes(executor, oid):
     indexes = {}
     element_fields = (
@@ -116,6 +117,7 @@ def _indexes(executor, oid):
     return list(indexes.values())
 
 
+# Собирает источники отдельно; ошибка одного не скрывает остальные.
 def collect_relation_details(connection, table):
     """Собирает источники отдельно; ошибка одного не скрывает остальные."""
     oid = table["oid"]

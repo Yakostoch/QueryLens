@@ -9,15 +9,18 @@ class MonitoringController(QtCore.QObject):
     busy_changed = QtCore.Signal(bool)
     finished = QtCore.Signal()
 
+    # Создаёт контроллер мониторинга ресурсов.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.worker = None
         self.stopping = False
 
+    # Показывает, запущен ли рабочий поток мониторинга.
     @property
     def busy(self):
         return self.worker is not None
 
+    # Проверяет выбранные показатели и запускает поток периодических измерений.
     def start(self, options, interval=1.0):
         if self.busy:
             return
@@ -36,15 +39,18 @@ class MonitoringController(QtCore.QObject):
         self.busy_changed.emit(True)
         self.worker.start()
 
+    # Запрашивает остановку мониторинга и блокирует выдачу новых снимков.
     def stop(self):
         self.stopping = True
         if self.worker is not None:
             self.worker.requestInterruption()
 
+    # Передаёт снимок ресурсов, пока остановка мониторинга не запрошена.
     def _sample_ready(self, report):
         if not self.stopping:
             self.sample_ready.emit(report)
 
+    # Освобождает поток мониторинга и сообщает о завершении работы.
     def _finished(self):
         self.worker.deleteLater()
         self.worker = None

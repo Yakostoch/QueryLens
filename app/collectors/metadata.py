@@ -4,6 +4,7 @@ from app.collectors.relation_details import collect_relation_details
 from app.database.query_executor import QueryExecutor
 
 
+# Собирает структуру базы или источников запроса и диагностические сведения.
 def collect_metadata(connection, *, scope="database", sql=None, additional_relations=()):
     from app.services.query_structure import QueryStructureError, query_structure
 
@@ -29,6 +30,7 @@ def collect_metadata(connection, *, scope="database", sql=None, additional_relat
         "WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') "
     )
 
+    # Получает имена, типы и допустимость NULL для столбцов объекта.
     def fields(oid):
         return executor.fetch_all(
             "SELECT attname AS name, pg_catalog.format_type(atttypid, atttypmod) AS type, "
@@ -37,6 +39,7 @@ def collect_metadata(connection, *, scope="database", sql=None, additional_relat
             (oid,),
         )
 
+    # Находит объект PostgreSQL по имени и дополняет его списком столбцов.
     def resolve(name):
         table = executor.fetch_one(table_query + "AND c.oid = pg_catalog.to_regclass(%s)", (name,))
         if table:

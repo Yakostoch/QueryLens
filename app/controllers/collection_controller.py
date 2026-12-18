@@ -9,14 +9,17 @@ class CollectionController(QtCore.QObject):
     failed = QtCore.Signal(str)
     finished = QtCore.Signal(bool)
 
+    # Создаёт контроллер фонового сбора показателей.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.worker = None
 
+    # Показывает, выполняется ли сейчас сбор данных.
     @property
     def busy(self):
         return self.worker is not None
 
+    # Проверяет наличие выбранных источников, подключения и свободного обработчика.
     def can_start(self, parameters, config, hardware, metadata=None):
         database = config or metadata
         return (
@@ -25,6 +28,7 @@ class CollectionController(QtCore.QObject):
             and (not database or parameters is not None)
         )
 
+    # Запускает рабочий поток сбора и подключает сигналы результата и ошибок.
     def start(self, parameters, config, hardware, metadata=None, *, scope="database", sql=None):
         if not self.can_start(parameters, config, hardware, metadata):
             return False
@@ -38,10 +42,12 @@ class CollectionController(QtCore.QObject):
         self.worker.start()
         return True
 
+    # Запрашивает прерывание текущего сбора данных.
     def cancel(self):
         if self.worker is not None:
             self.worker.requestInterruption()
 
+    # Освобождает рабочий поток и сообщает о завершении сбора.
     def _finished(self):
         interrupted = self.worker.isInterruptionRequested()
         self.worker.deleteLater()

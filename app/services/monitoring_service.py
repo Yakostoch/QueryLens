@@ -3,6 +3,7 @@
 from app.collectors.system import collect_system
 
 
+# Новый интервал измеряется в том же потоке, без накопления полного отчёта.
 def monitor_resources(options, interval, cancelled):
     """Новый интервал измеряется в том же потоке, без накопления полного отчёта."""
     if not any(options.values()) or not 0.25 <= interval <= 60:

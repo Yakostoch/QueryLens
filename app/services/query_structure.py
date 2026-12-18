@@ -5,6 +5,7 @@ class QueryStructureError(ValueError):
     pass
 
 
+# Определяет источники и поля результата SQL через разрешение имён в PostgreSQL.
 def query_structure(sql, resolve_table, *, bindings=None):
     """resolve_table(quoted_name) возвращает schema/name/oid/fields из PostgreSQL.
 

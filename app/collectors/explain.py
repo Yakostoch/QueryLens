@@ -4,6 +4,7 @@ from app.analyzers.sql_features import parse_query
 from app.database.query_executor import QueryExecutor, validate_sql_timeout
 
 
+# Получает JSON-план EXPLAIN с заданным тайм-аутом и режимом измерения.
 def collect_explain(connection, sql, *, analyze=False, timeout_ms=5000):
     if not isinstance(sql, str) or not sql.strip():
         raise ValueError("Для EXPLAIN нужен непустой SQL-запрос.")

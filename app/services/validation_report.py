@@ -21,6 +21,7 @@ RULE_NAMES = {
 }
 
 
+# Проверяет полноту результатов сценариев и собирает сводку по группам правил.
 def summarize_validation(cases, report):
     expected = {case["case_id"]: case for case in cases}
     if len(expected) != len(cases):
@@ -60,6 +61,7 @@ def summarize_validation(cases, report):
     )
 
 
+# Форматирует сводку проверки сценариев в текстовый отчёт.
 def validation_text(summary):
     lines = [
         "ПРОВЕРКА QUERYLENS НА POSTGRESQL",

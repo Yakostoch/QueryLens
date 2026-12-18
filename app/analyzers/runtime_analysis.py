@@ -1,6 +1,7 @@
 """Обработка измерений с учётом циклов и неполного чтения узлов."""
 
 
+# Собирает фактические показатели EXPLAIN ANALYZE и ограничения их трактовки.
 def analyze_runtime(plan, *, measured=False):
     result = dict(
         schema_version=1,

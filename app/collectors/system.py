@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timezone
 
 
+# Вычисляет скорость дисковых операций по двум снимкам счётчиков.
 def io_rates(before, after, seconds):
     if before is None or after is None:
         return None
@@ -20,6 +21,7 @@ def io_rates(before, after, seconds):
     return result
 
 
+# Пять снимков с интервалом; отмена проверяется также во время ожидания.
 def collect_system(samples=5, interval=1, cancelled=lambda: False, options=None):
     """Пять снимков с интервалом; отмена проверяется также во время ожидания."""
     import psutil
@@ -29,6 +31,7 @@ def collect_system(samples=5, interval=1, cancelled=lambda: False, options=None)
     if samples < 1 or interval <= 0:
         raise ValueError("Число измерений и интервал должны быть положительными.")
 
+    # Получает дисковые счётчики, если сбор дисковых показателей включён.
     def disks():
         if not options.get("disk"):
             return None

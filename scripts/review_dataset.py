@@ -12,6 +12,7 @@ from app.ui.dataset_review_window import DatasetReviewWindow
 from app.ui.theme import apply_theme
 
 
+# Открывает окно ручной разметки для заданных входного и выходного файлов.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)

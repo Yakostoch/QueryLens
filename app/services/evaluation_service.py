@@ -1,6 +1,6 @@
 """Сравнение результатов правил с проверенной разметкой."""
 
-from app.services.analysis_presentation import resolve, summarize
+from app.reporters.analysis_presentation import resolve, summarize
 from app.services.dataset_service import (
     RULES,
     DatasetError,
@@ -12,10 +12,12 @@ from app.services.dataset_service import (
 POLICY = "concise_findings_v1"
 
 
+# Вычисляет отношение или возвращает отсутствие оценки при нулевом знаменателе.
 def _ratio(numerator, denominator):
     return numerator / denominator if denominator else None
 
 
+# Рассчитывает метрики качества и покрытия по счётчикам классификации.
 def _scores(counts):
     tp, fp, fn, tn = (counts[name] for name in ("tp", "fp", "fn", "tn"))
     answered = counts["decisions"] - counts["abstained"]
@@ -30,10 +32,12 @@ def _scores(counts):
     )
 
 
+# Создаёт нулевые счётчики решений, ошибок и отказов от ответа.
 def _empty_counts():
     return dict(tp=0, fp=0, fn=0, tn=0, abstained=0, decisions=0)
 
 
+# Возвращает все полезные замечания, включая скрытые кратким представлением.
 def predictions(record):
     """Возвращает все полезные замечания, включая скрытые кратким представлением."""
     payload = {**record["input"], **record["automatic_analysis"]}
@@ -66,6 +70,7 @@ def predictions(record):
     return states, sorted(visible), sorted(all_flags)
 
 
+# Сравнивает выводы анализатора с проверенной разметкой выбранной выборки.
 def evaluate_records(records, *, manifest=None, split="test"):
     by_id = {}
     for record in records:
@@ -177,6 +182,7 @@ def evaluate_records(records, *, manifest=None, split="test"):
     )
 
 
+# Форматирует результаты оценки качества в читаемый текст.
 def format_evaluation(result):
     if result["status"] == "awaiting_review":
         return (

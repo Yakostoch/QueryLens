@@ -3,6 +3,7 @@
 MAX_SQL_TIMEOUT_MS = 2_147_483_647
 
 
+# Проверяет тип и допустимый диапазон тайм-аута SQL в миллисекундах.
 def validate_sql_timeout(timeout_ms):
     if (
         isinstance(timeout_ms, bool)
@@ -13,9 +14,11 @@ def validate_sql_timeout(timeout_ms):
 
 
 class QueryExecutor:
+    # Сохраняет соединение, на котором будут выполняться запросы.
     def __init__(self, connection):
         self.connection = connection
 
+    # Выполняет параметризованный запрос и возвращает все строки как словари.
     def fetch_all(self, query, parameters=None):
         from psycopg.rows import dict_row
 
@@ -24,6 +27,7 @@ class QueryExecutor:
             cursor.execute(query, parameters, prepare=True)
             return cursor.fetchall()
 
+    # Выполняет параметризованный запрос и возвращает одну строку как словарь.
     def fetch_one(self, query, parameters=None):
         from psycopg.rows import dict_row
 
@@ -31,6 +35,7 @@ class QueryExecutor:
             cursor.execute(query, parameters, prepare=True)
             return cursor.fetchone()
 
+    # Выполняет команду без получения набора строк.
     def execute(self, query, parameters=None):
         """Выполняет команду без получения набора строк."""
         with self.connection.cursor() as cursor:

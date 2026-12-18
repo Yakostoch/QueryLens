@@ -12,9 +12,11 @@ from app.analyzers.diagnostic_tree import build_diagnostic_tree
 from app.analyzers.sql_features import extract_sql_features
 
 
+# Рекурсивно проверяет ссылки на диагностические данные и считает их.
 def validate_refs(payload, value):
     count = 0
 
+    # Разрешает ссылку JSON Pointer внутри исходного диагностического отчёта.
     def resolve(pointer):
         current = payload
         for key in pointer.split("/")[1:]:
@@ -37,6 +39,7 @@ def validate_refs(payload, value):
     return count
 
 
+# Повторно строит деревья диагностики для сохранённых результатов сценариев.
 def replay(document, cases):
     cases = {c["case_id"]: c for c in cases}
     results = []
@@ -92,6 +95,7 @@ def replay(document, cases):
     )
 
 
+# Загружает сохранённые результаты и записывает отчёт повторной диагностики.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
